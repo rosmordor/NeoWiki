@@ -1,0 +1,18 @@
+<?php
+
+// Switch NeoWiki to the Subject-first mode
+$wgNeoWikiSubjectFirst = true;
+
+// Set the default date format to dd.mm.YYYY
+$wgDefaultUserOptions['date'] = 'dmy-numeric';
+$wgHooks['LocalisationCacheRecache'][] = static function ( $cache, $code, &$data, $purgeBlobs ) {
+    $data['dateFormats']['dmy-numeric date'] = 'd.m.Y';
+    $data['dateFormats']['dmy-numeric monthonly'] = 'm.Y';
+    $data['dateFormats']['dmy-numeric time'] = 'H:i';
+    $data['dateFormats']['dmy-numeric both'] = 'd.m.Y H:i';
+    $data['dateFormats']['dmy-numeric pretty'] = 'd.m.';
+    if ( is_array( $data['datePreferences'] ) ) {
+        $data['datePreferences'][] = 'dmy-numeric';
+    }
+};
+$wgHiddenPrefs[] = 'date';

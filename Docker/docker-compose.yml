@@ -16,6 +16,7 @@ services:
       - "127.0.0.1:${MW_SERVER_PORT:-8484}:80"
     volumes:
       - mediawiki-images-data:/var/www/html/w/images
+      - ./LocalSettings.local.php:/var/www/html/w/LocalSettings.local.php:ro
       # Uncomment to use custom LocalSettings.
       # - ./LocalSettings.php:/var/www/html/w/LocalSettings.php:ro
     depends_on:
