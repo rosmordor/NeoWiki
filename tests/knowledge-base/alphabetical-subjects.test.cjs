@@ -125,13 +125,13 @@ function runKnowledgeBaseTarget( failingTarget ) {
 	}
 }
 
-test( 'knowledge-base starts the demo before importing the customization', () => {
+test( 'knowledge-base starts the stack and seeds the Knowledge Base without importing demo data', () => {
 	assert.deepEqual( runKnowledgeBaseTarget( '' ), {
 		failed: false,
-		targets: [ 'demo', 'import-knowledge-base' ]
+		targets: [ 'pull', 'up', '_wait-mw', '_wait-knowledge-base-stores', '_first-run-knowledge-base', 'import-knowledge-base' ]
 	} );
 } );
 
-test( 'knowledge-base stops when the demo deployment fails', () => {
-	assert.deepEqual( runKnowledgeBaseTarget( 'demo' ), { failed: true, targets: [ 'demo' ] } );
+test( 'knowledge-base stops when stack startup fails', () => {
+	assert.deepEqual( runKnowledgeBaseTarget( 'up' ), { failed: true, targets: [ 'pull', 'up' ] } );
 } );

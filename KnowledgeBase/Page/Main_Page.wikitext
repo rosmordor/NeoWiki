@@ -1,0 +1,5 @@
+Welcome to the Knowledge Base.
+
+* [[Organizations]]
+* [[Persons]]
+* [[Special:Schemas|Schemas]]

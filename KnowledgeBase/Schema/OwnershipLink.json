@@ -1,0 +1,38 @@
+{
+  "description": "Ownership of an organization",
+  "propertyDefinitions": {
+    "Owner": {
+      "type": "relation",
+      "targetSchemas": [
+        "Person",
+        "Organization"
+      ],
+      "required": {
+        "severity": "error"
+      }
+    },
+    "Organization": {
+      "type": "relation",
+      "targetSchemas": [
+        "Organization"
+      ],
+      "required": {
+        "severity": "error"
+      }
+    },
+    "Start date": {
+      "type": "date",
+      "minimum": "1900-01-01"
+    },
+    "End date": {
+      "type": "date",
+      "minimum": "1900-01-01"
+    },
+    "Percentage": {
+      "type": "number"
+    },
+    "Details": {
+      "type": "text"
+    }
+  }
+}

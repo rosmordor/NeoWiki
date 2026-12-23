@@ -1,0 +1,78 @@
+{
+  "description": "Organization",
+  "propertyDefinitions": {
+    "External ID": {
+      "type": "text",
+      "required": {
+        "severity": "error"
+      }
+    },
+    "Legal name": {
+      "type": "text",
+      "required": {
+        "severity": "error"
+      }
+    },
+    "Registration number": {
+      "type": "text",
+      "required": {
+        "severity": "error"
+      }
+    },
+    "Address": {
+      "type": "text"
+    },
+    "Region": {
+      "type": "text"
+    },
+    "Country": {
+      "type": "relation",
+      "targetSchemas": [
+        "Country"
+      ]
+    },
+    "Founded date": {
+      "type": "date",
+      "minimum": "1900-01-01"
+    },
+    "Phones": {
+      "type": "text",
+      "multiple": true
+    },
+    "Emails": {
+      "type": "text",
+      "multiple": true
+    },
+    "Web links": {
+      "type": "url",
+      "multiple": true
+    },
+    "Ownerships": {
+      "type": "relation",
+      "targetSchemas": [
+        "OwnershipLink"
+      ],
+      "multiple": true,
+      "required": {
+        "severity": "error"
+      }
+    },
+    "Managements": {
+      "type": "relation",
+      "targetSchemas": [
+        "ManagementLink"
+      ],
+      "multiple": true,
+      "required": {
+        "severity": "error"
+      }
+    },
+    "Employments": {
+      "type": "relation",
+      "targetSchemas": [
+        "EmploymentLink"
+      ],
+      "multiple": true
+    }
+  }
+}

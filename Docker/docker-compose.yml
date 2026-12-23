@@ -17,6 +17,7 @@ services:
     volumes:
       - mediawiki-images-data:/var/www/html/w/images
       - ./LocalSettings.local.php:/var/www/html/w/LocalSettings.local.php:ro
+      - ../KnowledgeBase:/var/www/html/w/knowledge-base:ro
       # Uncomment to use custom LocalSettings.
       # - ./LocalSettings.php:/var/www/html/w/LocalSettings.php:ro
     depends_on:

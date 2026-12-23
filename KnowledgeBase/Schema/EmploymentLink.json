@@ -1,0 +1,40 @@
+{
+  "description": "Employment of a person",
+  "propertyDefinitions": {
+    "Employee": {
+      "type": "relation",
+      "targetSchemas": [
+        "Person"
+      ],
+      "required": {
+        "severity": "error"
+      }
+    },
+    "Employer": {
+      "type": "relation",
+      "targetSchemas": [
+        "Organization"
+      ],
+      "required": {
+        "severity": "error"
+      }
+    },
+    "Start date": {
+      "type": "date",
+      "minimum": "1900-01-01"
+    },
+    "End date": {
+      "type": "date",
+      "minimum": "1900-01-01"
+    },
+    "Position": {
+      "type": "text"
+    },
+    "Percentage": {
+      "type": "number"
+    },
+    "Details": {
+      "type": "text"
+    }
+  }
+}

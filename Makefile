@@ -43,7 +43,7 @@ PORT_RANGE_END := 8499
 # saved keeps what its containers run.
 OPTIONAL_SERVICES := node qlever neo oxigraph mailcatcher
 DEFAULT_SERVICES := node qlever mailcatcher
-STARTING_GOALS := up demo upgrade dev dev-tools
+STARTING_GOALS := up demo knowledge-base upgrade dev dev-tools
 
 comma := ,
 empty :=
@@ -257,9 +257,13 @@ demo: _require-image-tag _preflight _save-selection ## One-command demo: pull im
 	@echo "Demo wiki ready at: http://localhost:$$MW_SERVER_PORT"
 	@echo "Log in as AdminName (password: $$MW_ADMIN_PASSWORD)."
 
-knowledge-base: ## Start the demo stack and install the Knowledge Base menu and directories
-	$(MAKE) --no-print-directory demo
-	$(MAKE) --no-print-directory import-knowledge-base
+knowledge-base: ## Start and seed the Knowledge Base
+	$(MAKE) --no-print-directory services=$(REQUESTED_SERVICES) pull
+	$(MAKE) --no-print-directory services=$(REQUESTED_SERVICES) up
+	$(MAKE) --no-print-directory services=$(REQUESTED_SERVICES) _wait-mw
+	$(MAKE) --no-print-directory services=$(REQUESTED_SERVICES) _wait-knowledge-base-stores
+	$(MAKE) --no-print-directory services=$(REQUESTED_SERVICES) _first-run-knowledge-base
+	$(MAKE) --no-print-directory services=$(REQUESTED_SERVICES) import-knowledge-base
 
 upgrade: _require-image-tag _preflight _save-selection ## Move the demo stack to this checkout's image: pull, restart, migrate, rebuild the graph
 	$(DC) pull
@@ -475,6 +479,24 @@ _first-run-seed-demo:
 		$(MAKE) --no-print-directory install-db || exit 1; \
 		$(MAKE) --no-print-directory import-demo-data || true; \
 	fi
+
+.PHONY: _wait-knowledge-base-stores _first-run-knowledge-base seed-knowledge-base
+_wait-knowledge-base-stores:
+ifneq ($(filter qlever,$(ACTIVE_PROFILES)),)
+	@./Docker/scripts/wait-for-qlever.sh $(PROJECT_NAME)
+endif
+
+_first-run-knowledge-base:
+	@if $(DC) exec -T db sh -c "mariadb -h $$MARIADB_HOST -P $$MARIADB_PORT -u $$MARIADB_USER -p$$MARIADB_PASSWORD $$MARIADB_DATABASE -e 'SELECT 1 FROM page LIMIT 1' 2>/dev/null" >/dev/null 2>&1; then \
+		echo "Wiki already initialized."; \
+	else \
+		$(MAKE) --no-print-directory install-db || exit 1; \
+	fi
+	$(EXEC_MW_ROOT) env MW_INSTALL_PATH=/var/www/html/w php maintenance/run.php /var/www/html/w/knowledge-base/ImportKnowledgeBase.php
+
+seed-knowledge-base: ## Replace Knowledge Base seed pages and remove imported demo content
+	$(EXEC_MW_ROOT) env MW_INSTALL_PATH=/var/www/html/w php maintenance/run.php /var/www/html/w/knowledge-base/ImportKnowledgeBase.php --force
+	$(MAKE) --no-print-directory import-knowledge-base
 
 # ---- DB and Neo4j init -------------------------------------------------------
 
@@ -699,6 +721,8 @@ import-knowledge-base: ## Install the Knowledge Base sidebar and directories
 	$(EXEC_MW_ROOT) php maintenance/run.php edit 'Organizations' < KnowledgeBase/Page/Organizations.wikitext
 	$(EXEC_MW_ROOT) php maintenance/run.php edit 'Persons' < KnowledgeBase/Page/Persons.wikitext
 	$(EXEC_MW_ROOT) php maintenance/run.php edit 'MediaWiki:Common.js' < KnowledgeBase/MediaWiki/Common.js
+	$(DC) restart mediawiki
+	$(MAKE) --no-print-directory _wait-mw
 
 rebuild-graph-databases: ## Rebuild every configured backend's projection from MariaDB
 	$(EXEC_MW_ROOT) php maintenance/run.php NeoWiki:RebuildGraphDatabases

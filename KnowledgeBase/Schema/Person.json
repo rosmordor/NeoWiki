@@ -1,0 +1,81 @@
+{
+  "description": "Natural person",
+  "propertyDefinitions": {
+    "External ID": {
+      "type": "text",
+      "required": {
+        "severity": "error"
+      }
+    },
+    "First name": {
+      "type": "text",
+      "required": {
+        "severity": "error"
+      }
+    },
+    "Last name": {
+      "type": "text",
+      "required": {
+        "severity": "error"
+      }
+    },
+    "Middle name": {
+      "type": "text"
+    },
+    "Date of birth": {
+      "type": "date",
+      "minimum": "1900-01-01"
+    },
+    "Phones": {
+      "type": "text",
+      "multiple": true
+    },
+    "Emails": {
+      "type": "text",
+      "multiple": true
+    },
+    "Web links": {
+      "type": "url",
+      "multiple": true
+    },
+    "Addresses": {
+      "type": "text",
+      "multiple": true
+    },
+    "Regions": {
+      "type": "text",
+      "multiple": true
+    },
+    "Countries": {
+      "type": "relation",
+      "targetSchemas": [
+        "Country"
+      ],
+      "multiple": true
+    },
+    "Details": {
+      "type": "text"
+    },
+    "Employments": {
+      "type": "relation",
+      "targetSchemas": [
+        "EmploymentLink"
+      ],
+      "multiple": true
+    },
+    "Ownerships": {
+      "type": "relation",
+      "targetSchemas": [
+        "OwnershipLink"
+      ],
+      "multiple": true
+    },
+    "Managements": {
+      "type": "relation",
+      "targetSchemas": [
+        "ManagementLink"
+      ],
+      "multiple": true
+    }
+  }
+}

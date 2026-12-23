@@ -1,0 +1,76 @@
+{
+  "mainSubject": "sF3L5TKWR4dST2B",
+  "subjects": {
+    "sF3L5TKWR4dST2B": {
+      "schema": "Person",
+      "label": "John Doe",
+      "statements": {
+        "External ID": {
+          "propertyType": "text",
+          "value": [
+            "person-001"
+          ]
+        },
+        "First name": {
+          "propertyType": "text",
+          "value": [
+            "John"
+          ]
+        },
+        "Last name": {
+          "propertyType": "text",
+          "value": [
+            "Doe"
+          ]
+        },
+        "Middle name": {
+          "propertyType": "text",
+          "value": [
+            "A."
+          ]
+        },
+        "Date of birth": {
+          "propertyType": "date",
+          "value": [
+            "1980-04-12"
+          ]
+        },
+        "Phones": {
+          "propertyType": "text",
+          "value": [
+            "+1-555-1234",
+            "+1-555-5678"
+          ]
+        },
+        "Emails": {
+          "propertyType": "text",
+          "value": [
+            "john@example.com"
+          ]
+        },
+        "Web links": {
+          "propertyType": "url",
+          "value": [
+            "https://johndoe.com",
+            "https://linkedin.com/in/johndoe"
+          ]
+        },
+        "Countries": {
+          "propertyType": "relation",
+          "value": [
+            {
+              "target": "sF3KxYGDvLFSd3k",
+              "id": "rF3L5TKWSW1DkAb"
+            }
+          ]
+        },
+        "Details": {
+          "propertyType": "text",
+          "value": [
+            "John Doe is a software engineer with over 15 years of experience in the tech industry."
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,19 +1,26 @@
 # Knowledge Base customization
 
-These files are the Knowledge Base's sidebar and alphabetical Subject directories, separate from the
-NeoWiki demo data. They expect the wiki to have `Organization` and `Person` Schemas.
+These files define the Knowledge Base's sidebar, directories, Schemas and seed Subjects, separate from
+the NeoWiki demo data. The seed contains Estonia, Germany, Russia, USA and John Doe. Subject and
+Relation IDs are fixed so John's Country relation resolves after installation.
 
-Run `make knowledge-base` to start the Docker stack, initialize the demo wiki if needed, and install
-the customization. On an existing wiki it preserves the database, but replaces the complete contents
-of `MediaWiki:Sidebar`, `Organizations`, `Persons`, and
-`MediaWiki:Common.js`; review existing content before running it. It does not import or modify Schemas
-or other pages. A fresh wiki has the demo Schemas, not the customized Knowledge Base Schemas.
+Run `make knowledge-base` to start the Docker stack and seed an uninitialized wiki. The first run on
+an existing demo wiki replaces the Main Page and matching Schemas and seed Subjects, and deletes
+pages in the bundled demo set that were originally created by the NeoWiki demo importer, including
+later edits to those pages.
+Other pages are retained. The demo's EDM Mapping is retained because the Docker stack configures
+its projection.
 
-Run `make import-knowledge-base` to reapply just these four pages to an initialized, running wiki.
-The demo importer replaces `MediaWiki:Sidebar`, so reapply the customization after importing demo data.
+Subsequent runs preserve the seeded data, but replace `MediaWiki:Sidebar`, `Organizations`, `Persons`
+and `MediaWiki:Common.js`. Review those pages before running the command. If the demo importer is run
+again, use `make seed-knowledge-base` to replace the demo content and reapply the seed; this also
+replaces changes to the matching Schemas, seed Subjects and Main Page. Run `make import-knowledge-base`
+to reapply only the sidebar, directory pages and site JavaScript to a running wiki.
+The menu import briefly restarts MediaWiki to refresh its interface cache.
 
 `make down` stops and removes the containers but preserves the wiki and its customization in Docker
 volumes. `make remove` also deletes those volumes and their data.
 
-Run `node --test tests/knowledge-base/alphabetical-subjects.test.cjs` to check the directory behavior
-and import targets.
+Run `node --test tests/knowledge-base/*.test.cjs` to check the seed and directory behavior. The optional
+integration tests modify and delete pages: run them only against an isolated test wiki, setting
+`KNOWLEDGE_BASE_TEST_WIKI` to its `/w` URL and `KNOWLEDGE_BASE_TEST_CONTAINER` to its container name.
