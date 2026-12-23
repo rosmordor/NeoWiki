@@ -1,5 +1,8 @@
 <?php
 
+// Customize the site name
+$wgSitename = "Knowledge Base";
+
 // Switch NeoWiki to the Subject-first mode
 $wgNeoWikiSubjectFirst = true;
 
