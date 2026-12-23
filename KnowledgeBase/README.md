@@ -8,6 +8,11 @@ Subject seed files are grouped by kind in subfolders under `Subject/`. The impor
 also reads other immediate Subject subfolders and files directly under `Subject/`. Each Subject's
 `mainSubject` ID determines its wiki page title.
 
+Organization pages show an alphabetical employee list from their `Employments` Relations after the
+Subject's details and before the reference sections. The original Statement remains visible. The list
+includes every linked Employment, regardless of dates. People without a last name appear under `#`.
+It is not shown on historical revisions.
+
 Run `make knowledge-base` to start the Docker stack and seed an uninitialized wiki. The first run on
 an existing demo wiki replaces the Main Page and matching Schemas and seed Subjects, and deletes
 pages in the bundled demo set that were originally created by the NeoWiki demo importer, including
