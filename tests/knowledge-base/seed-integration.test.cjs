@@ -33,13 +33,30 @@ test( 'migration replaces demo content while preserving unrelated pages', { skip
 	assert.equal( listing.nextCursor, null );
 	assert.deepEqual(
 		listing.subjects.map( ( subject ) => subject.displayName ).sort(),
-		[ 'Estonia', 'Germany', 'John Doe', 'Russia', 'USA' ]
+		[ 'Acme Ltd', 'Estonia', 'Germany', 'John Doe', 'John Doe - Acme Ltd', 'Russia', 'USA' ]
 	);
 	for ( const subject of listing.subjects.filter( ( item ) => item.schema === 'Country' ) ) {
 		assert.equal( subject.pageTitle, 'Subject:' + subject.id[ 0 ].toUpperCase() + subject.id.slice( 1 ) );
 	}
 	const person = await get( '/rest.php/neowiki/v0/subject/sF3L5TKWR4dST2B' );
 	assert.equal( person.subjects.sF3L5TKWR4dST2B.statements.Countries.value[ 0 ].target, 'sF3KxYGDvLFSd3k' );
+	const organization = listing.subjects.find( ( subject ) => subject.displayName === 'Acme Ltd' );
+	const job = listing.subjects.find( ( subject ) => subject.displayName === 'John Doe - Acme Ltd' );
+	const orgData = ( await get( '/rest.php/neowiki/v0/subject/' + organization.id ) ).subjects[ organization.id ];
+	const jobData = ( await get( '/rest.php/neowiki/v0/subject/' + job.id ) ).subjects[ job.id ];
+	assert.equal( orgData.statements.Employments.value[ 0 ].target, job.id );
+	assert.equal( person.subjects.sF3L5TKWR4dST2B.statements.Employments.value[ 0 ].target, job.id );
+	assert.equal( jobData.statements.Employee.value[ 0 ].target, 'sF3L5TKWR4dST2B' );
+	assert.equal( jobData.statements.Employer.value[ 0 ].target, organization.id );
+	for ( const subject of [ orgData, jobData ] ) {
+		const response = await fetch( wiki + '/rest.php/neowiki/v0/subject/validate', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify( { schema: subject.schema, statements: subject.statements } )
+		} );
+		assert.equal( response.ok, true );
+		assert.deepEqual( ( await response.json() ).violations, [] );
+	}
 	const titles = new URLSearchParams( {
 		action: 'query', prop: 'revisions', rvprop: 'content', rvslots: 'main', format: 'json', formatversion: '2',
 		titles: 'Main Page|Museum collection|ACME Inc|Research catalog|People and life events|Unrelated page'

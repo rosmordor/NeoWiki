@@ -1,0 +1,29 @@
+{
+  "mainSubject": "sF3LnEn5bh8y7y6",
+  "subjects": {
+    "sF3LnEn5bh8y7y6": {
+      "schema": "EmploymentLink",
+      "label": "John Doe - Acme Ltd",
+      "statements": {
+        "Employee": {
+          "propertyType": "relation",
+          "value": [
+            {
+              "target": "sF3L5TKWR4dST2B",
+              "id": "rF3LnEn5bkFGTeE"
+            }
+          ]
+        },
+        "Employer": {
+          "propertyType": "relation",
+          "value": [
+            {
+              "target": "sF3LnEn5bQdkpSK",
+              "id": "rF3LnEn5bnG3en6"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

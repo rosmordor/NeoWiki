@@ -52,20 +52,14 @@
       "targetSchemas": [
         "OwnershipLink"
       ],
-      "multiple": true,
-      "required": {
-        "severity": "error"
-      }
+      "multiple": true
     },
     "Managements": {
       "type": "relation",
       "targetSchemas": [
         "ManagementLink"
       ],
-      "multiple": true,
-      "required": {
-        "severity": "error"
-      }
+      "multiple": true
     },
     "Employments": {
       "type": "relation",

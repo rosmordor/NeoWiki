@@ -1,9 +1,10 @@
 # Knowledge Base customization
 
 These files define the Knowledge Base's sidebar, directories, Schemas and seed Subjects, separate from
-the NeoWiki demo data. The seed contains Estonia, Germany, Russia, USA and John Doe. Subject and
-Relation IDs are fixed so John's Country relation resolves after installation.
-Country and Person seed files are grouped under `Subject/Countries/` and `Subject/Person/`. The importer
+the NeoWiki demo data. The seed contains Estonia, Germany, Russia, USA, John Doe, Acme Ltd and an
+Employment Link between John and Acme. Subject and Relation IDs are fixed so the Relations resolve
+after installation. Acme uses `organization-001` for both its External ID and registration number.
+Subject seed files are grouped by kind in subfolders under `Subject/`. The importer
 also reads other immediate Subject subfolders and files directly under `Subject/`. Each Subject's
 `mainSubject` ID determines its wiki page title.
 

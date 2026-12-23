@@ -44,6 +44,28 @@ test( 'country seed filenames match their labels', () => {
 	}
 } );
 
+test( 'Acme and John Doe share a valid Employment Link', () => {
+	const organizationPage = read( 'Subject', 'Organizations', 'Acme Ltd.json' );
+	const employmentPage = read( 'Subject', 'EmploymentLinks', 'John Doe - Acme Ltd.json' );
+	const personPage = read( 'Subject', 'Person', 'Doe John.json' );
+	const organization = organizationPage.subjects[ organizationPage.mainSubject ];
+	const employment = employmentPage.subjects[ employmentPage.mainSubject ];
+	const person = personPage.subjects[ personPage.mainSubject ];
+	assert.equal( organization.schema, 'Organization' );
+	assert.equal( organization.label, 'Acme Ltd' );
+	assert.deepEqual( organization.statements[ 'External ID' ].value, [ 'organization-001' ] );
+	assert.deepEqual( organization.statements[ 'Legal name' ].value, [ 'Acme Ltd' ] );
+	assert.deepEqual( organization.statements[ 'Registration number' ].value, [ 'organization-001' ] );
+	assert.equal( employment.schema, 'EmploymentLink' );
+	assert.equal( employment.statements.Employee.value[ 0 ].target, personPage.mainSubject );
+	assert.equal( employment.statements.Employer.value[ 0 ].target, organizationPage.mainSubject );
+	assert.equal( person.statements.Employments.value[ 0 ].target, employmentPage.mainSubject );
+	assert.equal( organization.statements.Employments.value[ 0 ].target, employmentPage.mainSubject );
+	const definitions = read( 'Schema', 'Organization.json' ).propertyDefinitions;
+	assert.equal( definitions.Ownerships.required, undefined );
+	assert.equal( definitions.Managements.required, undefined );
+} );
+
 test( 'deployment waits for QLever before writing the seed', () => {
 	const makefile = fs.readFileSync( path.join( root, '../Makefile' ), 'utf8' );
 	const target = makefile.match( /^knowledge-base:.*(?:\n\t.*)+/m )[ 0 ];

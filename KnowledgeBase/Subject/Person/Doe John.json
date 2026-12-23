@@ -69,6 +69,15 @@
           "value": [
             "John Doe is a software engineer with over 15 years of experience in the tech industry."
           ]
+        },
+        "Employments": {
+          "propertyType": "relation",
+          "value": [
+            {
+              "target": "sF3LnEn5bh8y7y6",
+              "id": "rF3LnEn5briRoPP"
+            }
+          ]
         }
       }
     }
