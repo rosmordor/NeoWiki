@@ -10,7 +10,9 @@ also reads other immediate Subject subfolders and files directly under `Subject/
 
 Organizations can have optional Facts, edited and stored with the Organization. Each Fact requires
 a begin date and details and may have an end date and multiple web links. Facts appear in individual
-frames, and their details support multiple lines. This display is configured in `Docker/LocalSettings.local.php`.
+frames, newest begin date first, and their details support multiple lines. Partial dates sort by their
+earliest possible day; Facts with missing or invalid dates appear last. This display is configured in
+`Docker/LocalSettings.local.php`.
 It also requires a NeoWiki image built from this checkout; `make knowledge-base` pulls a prebuilt image
 and does not build the frontend changes.
 

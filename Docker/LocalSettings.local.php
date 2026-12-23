@@ -9,6 +9,7 @@ $wgNeoWikiSubjectFirst = true;
 $wgHooks['BeforePageDisplay'][] = static function ( $out ) {
     $out->addJsConfigVars( [
         'wgNeoWikiFramedDependentSchemas' => [ 'Fact' ],
+        'wgNeoWikiDependentSubjectDateSort' => [ 'Fact' => 'Begin date' ],
         'wgNeoWikiMultilineTextProperties' => [ 'Fact' => [ 'Details' ] ],
     ] );
 };

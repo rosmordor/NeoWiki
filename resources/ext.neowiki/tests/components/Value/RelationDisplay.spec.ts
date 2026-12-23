@@ -19,6 +19,7 @@ import { PropertyName, type PropertyDefinition } from '@/domain/PropertyDefiniti
 import { PropertyDefinitionList } from '@/domain/PropertyDefinitionList.ts';
 import { newTextProperty, TextType } from '@/domain/propertyTypes/Text.ts';
 import { newUrlProperty, UrlType } from '@/domain/propertyTypes/Url.ts';
+import { DateType, newDateProperty } from '@/domain/propertyTypes/Date.ts';
 import { useSchemaStore } from '@/stores/SchemaStore.ts';
 import { NeoWikiTestServices } from '../../NeoWikiTestServices.ts';
 import { accessibleName, clickIsFollowed, createI18nMock, holdAnotherEditorOpening, setupMwMock } from '../../VueTestHelpers.ts';
@@ -586,6 +587,77 @@ describe( 'RelationDisplay.vue', () => {
 						[ 'https://example.com/one', 'https://example.com/one' ],
 						[ 'https://example.com/two', 'https://example.com/two' ],
 					] );
+			} );
+
+			it( 'orders configured framed Subjects newest first by their earliest possible date', async () => {
+				mockMw( {
+					wgNeoWikiFramedDependentSchemas: [ 'Fact' ],
+					wgNeoWikiDependentSubjectDateSort: { Fact: 'Begin date' },
+					wgNeoWikiDateFormats: { day: 'Y-m-d', month: 'Y-m', dateTime: null },
+				} );
+				storeSchema( 'Fact', [ newTextProperty( { name: 'Details' } ), newDateProperty( { name: 'Begin date' } ) ], true );
+				const fact = ( id: string, details: string, date?: string ): void => {
+					storeDependentSubject( id, 'Fact', new StatementList( [
+						text( 'Details', details ),
+						...( date === undefined ? [] : [
+							new Statement( new PropertyName( 'Begin date' ), DateType.typeName, newStringValue( date ) ),
+						] ),
+					] ) );
+				};
+				fact( LOAN_A, 'Older', '2024-12-31' );
+				fact( LOAN_B, 'Year', '2025' );
+				fact( LOAN_C, 'Month', '2025-03' );
+				fact( INSURANCE_ID, 'Same day', '2025-01-01' );
+				fact( NAME_ID, 'Missing' );
+				fact( SECOND_NAME_ID, 'Invalid', '2025-02-31' );
+				storeDependentSubject( PSEUDONYM_ID, 'Fact', new StatementList( [
+					text( 'Details', 'Wrong type' ), text( 'Begin date', '9999-12-31' ),
+				] ) );
+
+				const wrapper = mountNested(
+					relationsTo( NAME_ID, LOAN_B, INSURANCE_ID, LOAN_A, SECOND_NAME_ID, LOAN_C, PSEUDONYM_ID ),
+					{},
+					newRelationProperty( { name: 'Facts', targetSchemas: [ 'Fact' ], multiple: true } ),
+				);
+
+				expect( wrapper.findAll( '.ext-neowiki-dependent-subject-display' ).map(
+					( block ) => block.find( '.ext-neowiki-subject-statements__value' ).text(),
+				) ).toEqual( [ 'Month', 'Year', 'Same day', 'Older', 'Missing', 'Invalid', 'Wrong type' ] );
+
+				fact( LOAN_A, 'Edited', '2030-01-01' );
+				await nextTick();
+				expect( wrapper.find( '.ext-neowiki-dependent-subject-display .ext-neowiki-subject-statements__value' ).text() )
+					.toBe( 'Edited' );
+			} );
+
+			it( 'keeps other Schemas and unresolved targets in place while ordering configured Subjects', () => {
+				mockMw( {
+					wgNeoWikiFramedDependentSchemas: [ 'Fact', 'Loan' ],
+					wgNeoWikiDependentSubjectDateSort: { Fact: 'Begin date' },
+					wgNeoWikiDateFormats: { day: 'Y-m-d', month: 'Y-m', dateTime: null },
+				} );
+				storeSchema( 'Fact', [ newTextProperty( { name: 'Details' } ), newDateProperty( { name: 'Begin date' } ) ], true );
+				storeLoanSchema();
+				storeLoan( LOAN_B, text( 'Borrower', 'Loan' ) );
+				storeDependentSubject( LOAN_A, 'Fact', new StatementList( [
+					text( 'Details', 'Older' ),
+					new Statement( new PropertyName( 'Begin date' ), DateType.typeName, newStringValue( '2024-01-01' ) ),
+				] ) );
+				storeDependentSubject( LOAN_C, 'Fact', new StatementList( [
+					text( 'Details', 'Newer' ),
+					new Statement( new PropertyName( 'Begin date' ), DateType.typeName, newStringValue( '2025-01-01' ) ),
+				] ) );
+
+				const wrapper = mountNested(
+					relationsTo( LOAN_A, MISSING_ID, LOAN_B, LOAN_C ),
+					{},
+					newRelationProperty( { targetSchemas: [ 'Fact', 'Loan' ], multiple: true } ),
+				);
+				const entries = wrapper.element.children;
+				expect( entries[ 0 ].textContent ).toContain( 'Newer' );
+				expect( entries[ 1 ].textContent ).toBe( MISSING_ID );
+				expect( entries[ 2 ].textContent ).toContain( 'Loan' );
+				expect( entries[ 3 ].textContent ).toContain( 'Older' );
 			} );
 
 			it( 'gives the table a column for each property of their Schema, in Schema order', () => {

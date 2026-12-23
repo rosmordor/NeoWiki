@@ -58,7 +58,10 @@ import {
 } from '@/components/Value/ValueDisplayContract.ts';
 import { localTargetSchemaNames, RelationProperty } from '@/domain/propertyTypes/Relation.ts';
 import { computed, inject, ref } from 'vue';
-import { Value, RelationValue, Relation } from '@/domain/Value.ts';
+import { Value, ValueType, RelationValue, Relation } from '@/domain/Value.ts';
+import { PropertyName } from '@/domain/PropertyDefinition.ts';
+import { DateType } from '@/domain/propertyTypes/Date.ts';
+import { earliestDayOf } from '@/domain/propertyTypes/PartialDate.ts';
 import { useSubjectStore } from '@/stores/SubjectStore.ts';
 import { useSchemaStore } from '@/stores/SchemaStore.ts';
 import DependentSubjectDisplay from '@/components/Value/DependentSubjectDisplay.vue';
@@ -106,6 +109,7 @@ const displayedValues = computed( () => getDisplayedValues( props.value ) );
 
 // By the property's cardinality rather than by how many values it holds, so a second value keeps the format.
 const framedSchemas = mw.config.get( 'wgNeoWikiFramedDependentSchemas' );
+const dateSortProperties = mw.config.get( 'wgNeoWikiDependentSubjectDateSort' ) as Record<string, unknown> | null;
 
 function isFramed( value: RelationDisplayValueData ): boolean {
 	return value.dependentSubject !== undefined && Array.isArray( framedSchemas ) &&
@@ -116,8 +120,51 @@ const tables = computed( (): DependentSubjectTable[] =>
 	props.property.multiple === true ? tablesOf( displayedValues.value.filter( ( value ) => !isFramed( value ) ) ) : [] );
 
 const valuesOneByOne = computed( (): RelationDisplayValueData[] => props.property.multiple === true ?
-	displayedValues.value.filter( ( value ) => value.dependentSubject === undefined || isFramed( value ) ) :
+	sortFramedValues( displayedValues.value.filter( ( value ) => value.dependentSubject === undefined || isFramed( value ) ) ) :
 	displayedValues.value );
+
+function sortFramedValues( values: RelationDisplayValueData[] ): RelationDisplayValueData[] {
+	const groups = new Map<string, { index: number; value: RelationDisplayValueData; date: string | undefined }[]>();
+
+	for ( const [ index, value ] of values.entries() ) {
+		const subject = value.dependentSubject;
+		if ( subject === undefined || !isFramed( value ) ) {
+			continue;
+		}
+		const schemaName = subject.getSchemaName();
+		const property = dateSortProperties?.[ schemaName ];
+		if ( typeof property !== 'string' ) {
+			continue;
+		}
+		const name = new PropertyName( property );
+		const statements = subject.getStatements();
+		const statement = statements.has( name ) ? statements.get( name ) : undefined;
+		const date = statement?.propertyType === DateType.typeName && statement.value?.type === ValueType.String ?
+			earliestDayOf( statement.value.parts[ 0 ] ) : undefined;
+		const group = groups.get( schemaName ) ?? [];
+		group.push( { index, value, date } );
+		groups.set( schemaName, group );
+	}
+
+	const sorted = [ ...values ];
+	for ( const group of groups.values() ) {
+		const positions = group.map( ( entry ) => entry.index );
+		group.sort( ( first, second ) => {
+			if ( first.date === second.date ) {
+				return 0;
+			}
+			if ( first.date === undefined ) {
+				return 1;
+			}
+			return second.date === undefined || first.date > second.date ? -1 : 1;
+		} );
+		positions.forEach( ( position, index ) => {
+			sorted[ position ] = group[ index ].value;
+		} );
+	}
+
+	return sorted;
+}
 
 function getDisplayedValues( value: Value | undefined ): RelationDisplayValueData[] {
 	if ( !( value instanceof RelationValue ) ) {
