@@ -49,8 +49,7 @@
       "multiple": true
     },
     "Details": {
-      "type": "text",
-      "multiple": true
+      "type": "text"
     },
     "Facts": {
       "type": "relation",
