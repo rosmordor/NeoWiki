@@ -26,6 +26,9 @@
       "type": "date",
       "minimum": "1900-01-01"
     },
+    "Tax number": {
+      "type": "text"
+    },
     "Phones": {
       "type": "text",
       "multiple": true
