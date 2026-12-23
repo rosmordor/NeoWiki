@@ -29,9 +29,17 @@ test( 'the seed has four countries and John Doe, whose country relation resolves
 	const people = subjects.filter( ( subject ) => subject.schema === 'Person' );
 	assert.equal( people.length, 1 );
 	assert.equal( people[ 0 ].label, 'John Doe' );
+	assert.equal( read( 'Subject', 'Doe John.json' ).mainSubject, people[ 0 ].id );
 	const relation = people[ 0 ].statements.Countries.value[ 0 ];
 	assert.match( relation.id, /^r[1-9A-HJ-NP-Za-km-z]{14}$/ );
 	assert.equal( subjects.find( ( subject ) => subject.id === relation.target ).label, 'USA' );
+} );
+
+test( 'country seed filenames match their labels', () => {
+	for ( const label of [ 'Estonia', 'Germany', 'Russia', 'USA' ] ) {
+		const page = read( 'Subject', label + '.json' );
+		assert.equal( page.subjects[ page.mainSubject ].label, label );
+	}
 } );
 
 test( 'deployment waits for QLever before writing the seed', () => {

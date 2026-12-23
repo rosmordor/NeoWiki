@@ -16,6 +16,7 @@ use ProfessionalWiki\NeoWiki\Application\Actions\ImportPages\PageContentSource;
 use ProfessionalWiki\NeoWiki\Application\Actions\ImportPages\SchemaContentSource;
 use ProfessionalWiki\NeoWiki\Application\Actions\ImportPages\SubjectPageData;
 use ProfessionalWiki\NeoWiki\Application\Actions\ImportPages\SubjectPageSource;
+use ProfessionalWiki\NeoWiki\Domain\Subject\SubjectId;
 use ProfessionalWiki\NeoWiki\NeoWikiExtension;
 use ProfessionalWiki\NeoWiki\EntryPoints\Content\SubjectContent;
 use ProfessionalWiki\NeoWiki\Persistence\ImportedPageTitlesLookup;
@@ -64,9 +65,24 @@ class ImportKnowledgeBase extends Maintenance implements ImportPresenter {
 		$schemas = new SchemaContentSource( __DIR__ . '/Schema', $fetcher );
 		$subjects = new class( __DIR__ . '/Subject', $fetcher ) extends SubjectPageSource {
 			public function getSubjectPages(): array {
+				$seenIds = [];
 				return array_map(
-					static function ( SubjectPageData $page ): SubjectPageData {
-						$name = 'Subject:' . $page->pageName;
+					static function ( SubjectPageData $page ) use ( &$seenIds ): SubjectPageData {
+						try {
+							$data = json_decode( $page->subjectsJson, true, 512, JSON_THROW_ON_ERROR );
+						} catch ( JsonException $exception ) {
+							throw new RuntimeException( "Subject seed {$page->pageName}.json: invalid JSON", 0, $exception );
+						}
+						$id = $data['mainSubject'] ?? null;
+						if ( !is_string( $id ) || !SubjectId::isValidLocalId( $id )
+							|| !is_array( $data['subjects'][$id] ?? null ) ) {
+							throw new RuntimeException( "Subject seed {$page->pageName}.json: invalid or missing mainSubject" );
+						}
+						if ( isset( $seenIds[$id] ) ) {
+							throw new RuntimeException( "Subject seed {$page->pageName}.json: duplicate mainSubject $id" );
+						}
+						$seenIds[$id] = true;
+						$name = 'Subject:' . $id;
 						$title = Title::newFromText( $name );
 						if ( $title === null ) {
 							throw new RuntimeException( "Invalid Subject page title: $name" );

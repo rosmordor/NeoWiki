@@ -3,6 +3,7 @@
 These files define the Knowledge Base's sidebar, directories, Schemas and seed Subjects, separate from
 the NeoWiki demo data. The seed contains Estonia, Germany, Russia, USA and John Doe. Subject and
 Relation IDs are fixed so John's Country relation resolves after installation.
+Country seed filenames use their labels; each Subject's `mainSubject` ID determines its wiki page title.
 
 Run `make knowledge-base` to start the Docker stack and seed an uninitialized wiki. The first run on
 an existing demo wiki replaces the Main Page and matching Schemas and seed Subjects, and deletes

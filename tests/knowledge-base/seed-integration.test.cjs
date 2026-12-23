@@ -1,6 +1,9 @@
 const { test } = require( 'node:test' );
 const assert = require( 'node:assert/strict' );
 const { spawnSync } = require( 'node:child_process' );
+const fs = require( 'node:fs' );
+const os = require( 'node:os' );
+const path = require( 'node:path' );
 
 const wiki = process.env.KNOWLEDGE_BASE_TEST_WIKI;
 const container = process.env.KNOWLEDGE_BASE_TEST_CONTAINER;
@@ -32,6 +35,9 @@ test( 'migration replaces demo content while preserving unrelated pages', { skip
 		listing.subjects.map( ( subject ) => subject.displayName ).sort(),
 		[ 'Estonia', 'Germany', 'John Doe', 'Russia', 'USA' ]
 	);
+	for ( const subject of listing.subjects.filter( ( item ) => item.schema === 'Country' ) ) {
+		assert.equal( subject.pageTitle, 'Subject:' + subject.id[ 0 ].toUpperCase() + subject.id.slice( 1 ) );
+	}
 	const person = await get( '/rest.php/neowiki/v0/subject/sF3L5TKWR4dST2B' );
 	assert.equal( person.subjects.sF3L5TKWR4dST2B.statements.Countries.value[ 0 ].target, 'sF3KxYGDvLFSd3k' );
 	const titles = new URLSearchParams( {
@@ -44,6 +50,44 @@ test( 'migration replaces demo content while preserving unrelated pages', { skip
 	}
 	assert.equal( pages.find( ( page ) => page.title === 'Unrelated page' ).missing, undefined );
 	assert.doesNotMatch( pages.find( ( page ) => page.title === 'Main Page' ).revisions[ 0 ].slots.main.content, /Museum collection|ACME Inc/ );
+} );
+
+test( 'invalid seed Subject identities stop the import before writing pages', {
+	skip: !wiki || !container
+}, async () => {
+	const root = fs.mkdtempSync( path.join( os.tmpdir(), 'knowledge-base-test-' ) );
+	const seed = path.join( root, 'seed' );
+	const destination = '/tmp/' + path.basename( root );
+	try {
+		fs.cpSync( 'KnowledgeBase', seed, { recursive: true } );
+		let result = spawnSync( 'docker', [ 'cp', seed, container + ':' + destination ], { encoding: 'utf8' } );
+		assert.equal( result.status, 0, result.stderr );
+		const subjectFile = path.join( seed, 'Subject', 'Germany.json' );
+		const valid = JSON.parse( fs.readFileSync( subjectFile, 'utf8' ) );
+		const cases = [
+			{ contents: '{', error: /Germany.*JSON/i },
+			{ contents: JSON.stringify( { subjects: valid.subjects } ), error: /Germany.*mainSubject/i },
+			{ contents: JSON.stringify( { ...valid, mainSubject: 'not-an-id' } ), error: /Germany.*mainSubject/i },
+			{ contents: JSON.stringify( { ...valid, subjects: {} } ), error: /Germany.*mainSubject/i },
+			{ contents: fs.readFileSync( path.join( seed, 'Subject', 'Estonia.json' ), 'utf8' ), error: /(?:Estonia|Germany).*duplicate/i }
+		];
+		const before = await get( '/api.php?action=query&titles=Main%20Page&prop=info&format=json&formatversion=2' );
+		for ( const { contents, error } of cases ) {
+			fs.writeFileSync( subjectFile, contents );
+			result = spawnSync( 'docker', [ 'cp', subjectFile, container + ':' + destination + '/Subject/Germany.json' ], { encoding: 'utf8' } );
+			assert.equal( result.status, 0, result.stderr );
+			result = spawnSync( 'docker', [
+				'exec', '-e', 'MW_INSTALL_PATH=/var/www/html/w', container,
+				'php', 'maintenance/run.php', destination + '/ImportKnowledgeBase.php', '--force'
+			], { encoding: 'utf8' } );
+			assert.notEqual( result.status, 0 );
+			assert.match( result.stdout + result.stderr, error );
+		}
+		const after = await get( '/api.php?action=query&titles=Main%20Page&prop=info&format=json&formatversion=2' );
+		assert.equal( after.query.pages[ 0 ].lastrevid, before.query.pages[ 0 ].lastrevid );
+	} finally {
+		fs.rmSync( root, { recursive: true, force: true } );
+	}
 } );
 
 test( 'restarting preserves changes to seeded pages', { skip: !wiki || !container }, async () => {
