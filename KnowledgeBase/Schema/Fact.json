@@ -1,0 +1,25 @@
+{
+  "description": "A dated fact about an organization",
+  "subjectsAreDependent": true,
+  "propertyDefinitions": {
+    "Begin date": {
+      "type": "date",
+      "required": {
+        "severity": "error"
+      }
+    },
+    "End date": {
+      "type": "date"
+    },
+    "Details": {
+      "type": "text",
+      "required": {
+        "severity": "error"
+      }
+    },
+    "Web links": {
+      "type": "url",
+      "multiple": true
+    }
+  }
+}

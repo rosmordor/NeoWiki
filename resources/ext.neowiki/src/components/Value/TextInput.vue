@@ -28,6 +28,11 @@
 			:start-icon="startIcon"
 			@update:model-value="onInput"
 		/>
+		<CdxTextArea
+			v-else-if="multiline"
+			:model-value="displayValues[0] === undefined ? '' : displayValues[0]"
+			@update:model-value="onInput"
+		/>
 		<CdxTextInput
 			v-else
 			:model-value="displayValues[0] === undefined ? '' : displayValues[0]"
@@ -38,11 +43,11 @@
 </template>
 
 <script setup lang="ts">
-import { CdxField, CdxTextInput } from '@wikimedia/codex';
+import { CdxField, CdxTextArea, CdxTextInput } from '@wikimedia/codex';
 import InfoButton from '@/components/common/InfoButton.vue';
 import InfoButtonSpace from '@/components/common/InfoButtonSpace.vue';
 import InfoButtonText from '@/components/common/InfoButtonText.vue';
-import { toRef } from 'vue';
+import { computed, toRef } from 'vue';
 import NeoMultiTextInput from '@/components/common/NeoMultiTextInput.vue';
 import { TextProperty } from '@/domain/propertyTypes/Text.ts';
 import { ValueInputEmits, ValueInputExposes, ValueInputProps } from '@/components/Value/ValueInputContract';
@@ -57,6 +62,12 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<ValueInputEmits>();
+
+const multiline = computed( (): boolean => {
+	const configured = mw.config.get( 'wgNeoWikiMultilineTextProperties' ) as Record<string, unknown> | null;
+	const properties = props.schemaName === undefined ? undefined : configured?.[ props.schemaName ];
+	return Array.isArray( properties ) && properties.includes( props.property.name.toString() );
+} );
 
 const {
 	displayValues,

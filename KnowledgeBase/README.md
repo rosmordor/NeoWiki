@@ -8,6 +8,12 @@ Subject seed files are grouped by kind in subfolders under `Subject/`. The impor
 also reads other immediate Subject subfolders and files directly under `Subject/`. Each Subject's
 `mainSubject` ID determines its wiki page title.
 
+Organizations can have optional Facts, edited and stored with the Organization. Each Fact requires
+a begin date and details and may have an end date and multiple web links. Facts appear in individual
+frames, and their details support multiple lines. This display is configured in `Docker/LocalSettings.local.php`.
+It also requires a NeoWiki image built from this checkout; `make knowledge-base` pulls a prebuilt image
+and does not build the frontend changes.
+
 Organization pages show an alphabetical employee list from their `Employments` Relations after the
 Subject's details and before the reference sections. The original Statement remains visible. The list
 includes every linked Employment, regardless of dates. People without a last name appear under `#`.

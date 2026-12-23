@@ -14,6 +14,7 @@
 				:key="key + '-inside'"
 				:subject="value.dependentSubject"
 				:shows-schema-name="showsSchemaNames"
+				:framed="isFramed( value )"
 			/>
 			<div
 				v-else
@@ -104,11 +105,18 @@ const targetCreationAllowed = inject( RelationTargetCreationKey, null );
 const displayedValues = computed( () => getDisplayedValues( props.value ) );
 
 // By the property's cardinality rather than by how many values it holds, so a second value keeps the format.
+const framedSchemas = mw.config.get( 'wgNeoWikiFramedDependentSchemas' );
+
+function isFramed( value: RelationDisplayValueData ): boolean {
+	return value.dependentSubject !== undefined && Array.isArray( framedSchemas ) &&
+		framedSchemas.includes( value.dependentSubject.getSchemaName() );
+}
+
 const tables = computed( (): DependentSubjectTable[] =>
-	props.property.multiple === true ? tablesOf( displayedValues.value ) : [] );
+	props.property.multiple === true ? tablesOf( displayedValues.value.filter( ( value ) => !isFramed( value ) ) ) : [] );
 
 const valuesOneByOne = computed( (): RelationDisplayValueData[] => props.property.multiple === true ?
-	displayedValues.value.filter( ( value ) => value.dependentSubject === undefined ) :
+	displayedValues.value.filter( ( value ) => value.dependentSubject === undefined || isFramed( value ) ) :
 	displayedValues.value );
 
 function getDisplayedValues( value: Value | undefined ): RelationDisplayValueData[] {

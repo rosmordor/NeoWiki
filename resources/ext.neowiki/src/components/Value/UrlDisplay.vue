@@ -6,7 +6,7 @@
 				:href="url"
 				:title="url"
 			>
-				{{ formatUrlForDisplay( url ) }}
+				{{ fullUrls ? url : formatUrlForDisplay( url ) }}
 			</a>
 			<span v-else>
 				{{ url }}
@@ -17,11 +17,13 @@
 
 <script setup lang="ts">
 import { ValueType } from '@/domain/Value.ts';
-import { computed } from 'vue';
+import { computed, inject } from 'vue';
 import { UrlProperty, formatUrlForDisplay, isHttpUrl } from '@/domain/propertyTypes/Url.ts';
-import { ValueDisplayProps } from '@/components/Value/ValueDisplayContract.ts';
+import { FullUrlDisplayKey, ValueDisplayProps } from '@/components/Value/ValueDisplayContract.ts';
 
 const props = defineProps<ValueDisplayProps<UrlProperty>>();
+
+const fullUrls = inject( FullUrlDisplayKey, null );
 
 const urls = computed( () => {
 	if ( props.value.type !== ValueType.String ) {

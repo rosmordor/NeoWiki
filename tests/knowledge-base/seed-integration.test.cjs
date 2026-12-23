@@ -26,7 +26,7 @@ async function get( endpoint ) {
 test( 'migration replaces demo content while preserving unrelated pages', { skip: !wiki }, async () => {
 	const schemas = await get( '/api.php?action=query&list=allpages&apnamespace=7474&aplimit=500&format=json&formatversion=2' );
 	assert.deepEqual( schemas.query.allpages.map( ( page ) => page.title ).sort(), [
-		'Schema:Country', 'Schema:EmploymentLink', 'Schema:ManagementLink',
+		'Schema:Country', 'Schema:EmploymentLink', 'Schema:Fact', 'Schema:ManagementLink',
 		'Schema:Organization', 'Schema:OwnershipLink', 'Schema:Person'
 	] );
 	const listing = await get( '/rest.php/neowiki/v0/subjects?sort=name&direction=asc&limit=50' );
@@ -67,6 +67,30 @@ test( 'migration replaces demo content while preserving unrelated pages', { skip
 	}
 	assert.equal( pages.find( ( page ) => page.title === 'Unrelated page' ).missing, undefined );
 	assert.doesNotMatch( pages.find( ( page ) => page.title === 'Main Page' ).revisions[ 0 ].slots.main.content, /Museum collection|ACME Inc/ );
+} );
+
+test( 'Fact validation requires a begin date and details but permits an end date and multiple web links', { skip: !wiki }, async () => {
+	async function validate( statements ) {
+		const response = await fetch( wiki + '/rest.php/neowiki/v0/subject/validate', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify( { schema: 'Fact', statements } )
+		} );
+		assert.equal( response.ok, true );
+		return ( await response.json() ).violations;
+	}
+	const date = { propertyType: 'date', value: [ '2026-12-23' ] };
+	const details = { propertyType: 'text', value: [ 'Acme opened a new office.' ] };
+	assert.deepEqual( await validate( { 'Begin date': date, Details: details } ), [] );
+	assert.deepEqual( await validate( {
+		'Begin date': date, 'End date': date, Details: details,
+		'Web links': { propertyType: 'url', value: [ 'https://example.com/one', 'https://example.com/two' ] }
+	} ), [] );
+	for ( const [ statements, missing ] of [ [ { Details: details }, 'Begin date' ], [ { 'Begin date': date }, 'Details' ] ] ) {
+		const violations = await validate( statements );
+		assert.ok( violations.some( ( violation ) => violation.code === 'required' &&
+			violation.propertyName === missing && violation.severity === 'error' ) );
+	}
 } );
 
 test( 'invalid seed Subject identities stop the import before writing pages', {

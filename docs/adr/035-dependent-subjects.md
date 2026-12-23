@@ -65,8 +65,9 @@ others find it under "Referenced by" on their `Special:Subject` page.
 
 - Editing: the Host Subject's editor shows a Dependent Subject's fields inline instead of a picker. If the relation
   property targets several Schemas, adding a Dependent Subject first asks which one.
-- Display: `Special:Subject` and the Data tab show a Dependent Subject inside its Host Subject, as a table where the
-  relation property allows multiple values. A View leaves that relation property out unless its Layout names it. A
+- Display: `Special:Subject` and the Data tab may show a Dependent Subject inside its Host Subject, as a table where the
+  relation property allows multiple values (unless explicitly specified a different way to display it).
+  A View leaves that relation property out unless its Layout names it. A
   Dependent Subject is named after its Schema and its Host Subject, as in "Birth of Pablo Picasso", not by the
   bracketed id [ADR 31](031-optional-subject-labels.md) would give it.
 - A Dependent Subject keeps its own id, IRI and graph node. `Special:Subject` and the Data tab show it and can open it

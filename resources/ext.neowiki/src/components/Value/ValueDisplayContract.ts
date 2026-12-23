@@ -26,3 +26,5 @@ export const RelationTargetCreationKey: InjectionKey<Readonly<Ref<boolean>>> = S
  * rather than nesting it again without end, which only data written past the rules can call for.
  */
 export const EnclosingSubjectIdsKey: InjectionKey<Readonly<Ref<readonly string[]>>> = Symbol( 'NeoWikiEnclosingSubjectIds' );
+
+export const FullUrlDisplayKey: InjectionKey<Readonly<Ref<boolean>>> = Symbol( 'NeoWikiFullUrlDisplay' );

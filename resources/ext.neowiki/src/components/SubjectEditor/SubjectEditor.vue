@@ -8,6 +8,7 @@
 				:is="valueEditingComponent( field )"
 				:ref="( el: any ) => { if ( el ) registerEditor( index, field, el ); }"
 				:label="propertyDisplayName( props.schema.getPropertyDefinition( field.propertyName ) )"
+				:schema-name="props.schema.getName()"
 				:model-value="field.value"
 				:property="props.schema.getPropertyDefinition( field.propertyName )"
 				:server-violations="violationsFor( field.propertyName.toString() )"

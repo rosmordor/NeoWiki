@@ -8,12 +8,31 @@ const read = ( ...parts ) => JSON.parse( fs.readFileSync( path.join( root, ...pa
 
 test( 'the Knowledge Base provides its own Schemas', () => {
 	assert.deepEqual( fs.readdirSync( path.join( root, 'Schema' ) ).sort(), [
-		'Country.json', 'EmploymentLink.json', 'ManagementLink.json',
+		'Country.json', 'EmploymentLink.json', 'Fact.json', 'ManagementLink.json',
 		'Organization.json', 'OwnershipLink.json', 'Person.json'
 	] );
 	assert.equal( read( 'Schema', 'Country.json' ).subjectsAreControlled, true );
 	assert.ok( read( 'Schema', 'Person.json' ).propertyDefinitions[ 'External ID' ] );
 	assert.ok( read( 'Schema', 'Organization.json' ).propertyDefinitions[ 'Legal name' ] );
+} );
+
+test( 'Organizations may have Facts with a begin date, optional end date, details and web links', () => {
+	const facts = read( 'Schema', 'Organization.json' ).propertyDefinitions.Facts;
+	assert.equal( facts.type, 'relation' );
+	assert.deepEqual( facts.targetSchemas, [ 'Fact' ] );
+	assert.equal( facts.multiple, true );
+	assert.equal( facts.required, undefined );
+	const fact = read( 'Schema', 'Fact.json' );
+	assert.equal( fact.subjectsAreDependent, true );
+	assert.equal( fact.propertyDefinitions[ 'Begin date' ].type, 'date' );
+	assert.equal( fact.propertyDefinitions[ 'Begin date' ].required.severity, 'error' );
+	assert.equal( fact.propertyDefinitions[ 'End date' ].type, 'date' );
+	assert.equal( fact.propertyDefinitions[ 'End date' ].required, undefined );
+	assert.equal( fact.propertyDefinitions.Details.type, 'text' );
+	assert.equal( fact.propertyDefinitions.Details.required.severity, 'error' );
+	assert.equal( fact.propertyDefinitions[ 'Web links' ].type, 'url' );
+	assert.equal( fact.propertyDefinitions[ 'Web links' ].multiple, true );
+	assert.equal( fact.propertyDefinitions[ 'Web links' ].required, undefined );
 } );
 
 test( 'the seed has four countries and John Doe, whose country relation resolves', () => {

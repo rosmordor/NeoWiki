@@ -8,6 +8,7 @@
 				v-for="resolved in resolvedProperties"
 				:key="resolved.propertyDefinition.name.toString()"
 				class="ext-neowiki-subject-statements__item"
+				:class="'ext-neowiki-subject-statements__item--type-' + resolved.propertyDefinition.type"
 			>
 				<dt class="ext-neowiki-subject-statements__property">
 					{{ propertyDisplayName( resolved.propertyDefinition ) }}

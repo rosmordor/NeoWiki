@@ -48,6 +48,7 @@ describe( 'TextInput', () => {
 		mockGetCurrentValue.mockReturnValue( undefined );
 
 		vi.stubGlobal( 'mw', {
+			config: { get: () => null },
 			message: vi.fn( ( str: string ) => ( {
 				text: () => str,
 				parse: () => str,
@@ -73,6 +74,24 @@ describe( 'TextInput', () => {
 	} );
 
 	describe( 'Rendering based on props and composable state', () => {
+		it( 'edits a configured Schema property as multiline text', async () => {
+			vi.stubGlobal( 'mw', {
+				config: { get: ( key: string ) => key === 'wgNeoWikiMultilineTextProperties' ? { Fact: [ 'Details' ] } : null },
+				message: ( str: string ) => ( { text: () => str, parse: () => str } ),
+			} );
+			mockDisplayValues.value = [ 'First line\nSecond line' ];
+			const wrapper = newWrapper( {
+				schemaName: 'Fact',
+				property: newTextProperty( { name: 'Details' } ),
+			} );
+
+			expect( wrapper.get( 'textarea' ).element.value ).toBe( 'First line\nSecond line' );
+			await wrapper.get( 'textarea' ).setValue( 'First line\nChanged' );
+			expect( mockOnInput ).toHaveBeenCalledWith( 'First line\nChanged' );
+			expect( newWrapper( { schemaName: 'Other', property: newTextProperty( { name: 'Details' } ) } )
+				.find( 'textarea' ).exists() ).toBe( false );
+		} );
+
 		it( 'renders a CdxField with the label and optional status', () => {
 			const wrapper = newWrapper( {
 				label: 'My Awesome Text Label',

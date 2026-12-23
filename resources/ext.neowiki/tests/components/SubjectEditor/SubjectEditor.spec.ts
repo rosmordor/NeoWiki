@@ -35,6 +35,7 @@ import { createPinia, setActivePinia } from 'pinia';
 describe( 'SubjectEditor', () => {
 	beforeEach( () => {
 		vi.stubGlobal( 'mw', {
+			config: { get: () => null },
 			message: vi.fn( ( key: string ) => ( {
 				text: () => key,
 				parse: () => key,
@@ -64,6 +65,22 @@ describe( 'SubjectEditor', () => {
 	function editor( wrapper: VueWrapper ): SubjectEditorExposes {
 		return wrapper.vm as unknown as SubjectEditorExposes;
 	}
+
+	it( 'retains multiline text entered for a configured property', async () => {
+		setupMwMock( { config: { wgNeoWikiMultilineTextProperties: { Fact: [ 'Details' ] } } } );
+		const fact = newSchema( {
+			title: 'Fact',
+			properties: new PropertyDefinitionList( [
+				createPropertyDefinitionFromJson( 'Details', { type: TextType.typeName } ),
+			] ),
+		} );
+		const wrapper = createTestWrapper( SubjectEditor, { statements: fact.blankStatements(), schema: fact } );
+
+		await wrapper.get( 'textarea' ).setValue( 'First line\nSecond line' );
+
+		expect( editor( wrapper ).getSubjectData().get( new PropertyName( 'Details' ) ).value )
+			.toEqual( newStringValue( 'First line\nSecond line' ) );
+	} );
 
 	it( 'labels each field with the label of its property in the reader\'s language', () => {
 		setupMwMock( { config: { wgUserLanguage: 'de' } } );

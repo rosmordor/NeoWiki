@@ -18,6 +18,7 @@ import { Statement } from '@/domain/Statement.ts';
 import { PropertyName, type PropertyDefinition } from '@/domain/PropertyDefinition.ts';
 import { PropertyDefinitionList } from '@/domain/PropertyDefinitionList.ts';
 import { newTextProperty, TextType } from '@/domain/propertyTypes/Text.ts';
+import { newUrlProperty, UrlType } from '@/domain/propertyTypes/Url.ts';
 import { useSchemaStore } from '@/stores/SchemaStore.ts';
 import { NeoWikiTestServices } from '../../NeoWikiTestServices.ts';
 import { accessibleName, clickIsFollowed, createI18nMock, holdAnotherEditorOpening, setupMwMock } from '../../VueTestHelpers.ts';
@@ -560,6 +561,31 @@ describe( 'RelationDisplay.vue', () => {
 
 				expect( rowsOf( onlyTable( wrapper ) ) ).toEqual( [ [ 'Uffizi' ], [ 'Louvre' ], [ 'Prado' ] ] );
 				expect( wrapper.find( '.ext-neowiki-dependent-subject-display' ).exists() ).toBe( false );
+			} );
+
+			it( 'shows configured Dependent Subjects as individual blocks instead of a table', () => {
+				mockMw( { wgNeoWikiFramedDependentSchemas: [ 'Loan' ] } );
+				storeLoanSchema( newUrlProperty( { name: 'Web links', multiple: true } ) );
+				storeLoan( LOAN_A, text( 'Borrower', 'Louvre' ), new Statement(
+					new PropertyName( 'Web links' ), UrlType.typeName,
+					newStringValue( [ 'https://example.com/one', 'https://example.com/two' ] ),
+				) );
+				storeLoan( LOAN_B, text( 'Borrower', 'Prado' ) );
+
+				const wrapper = mountNested( relationsTo( LOAN_B, LOAN_A ), {}, loans );
+
+				expect( tables( wrapper ) ).toHaveLength( 0 );
+				const blocks = wrapper.findAll( '.ext-neowiki-dependent-subject-display' );
+				expect( blocks ).toHaveLength( 2 );
+				expect( blocks[ 1 ].classes() ).toContain( 'ext-neowiki-dependent-subject-display--framed' );
+				expect( blocks[ 1 ].find( '.ext-neowiki-subject-statements__item--type-url' ).exists() ).toBe( true );
+				expect( blocks[ 0 ].text() ).toBe( 'BorrowerPrado' );
+				expect( blocks[ 1 ].text() ).toContain( 'BorrowerLouvre' );
+				expect( blocks[ 1 ].findAll( 'a' ).map( ( link ) => [ link.text(), link.attributes( 'href' ) ] ) )
+					.toEqual( [
+						[ 'https://example.com/one', 'https://example.com/one' ],
+						[ 'https://example.com/two', 'https://example.com/two' ],
+					] );
 			} );
 
 			it( 'gives the table a column for each property of their Schema, in Schema order', () => {

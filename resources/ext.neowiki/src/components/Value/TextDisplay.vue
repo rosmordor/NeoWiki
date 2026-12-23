@@ -1,6 +1,8 @@
 <template>
-	<div>
-		{{ values.join( ', ' ) }}
+	<div class="ext-neowiki-text-display">
+		<span v-for="( line, index ) in lines" :key="index">
+			<br v-if="index > 0">{{ line }}
+		</span>
 	</div>
 </template>
 
@@ -18,4 +20,12 @@ const values = computed( () => {
 	}
 	return props.value.parts.filter( ( part ) => part.trim() !== '' );
 } );
+
+const lines = computed( () => values.value.join( ', ' ).split( '\n' ) );
 </script>
+
+<style lang="less">
+.ext-neowiki-text-display {
+	white-space: pre-wrap;
+}
+</style>

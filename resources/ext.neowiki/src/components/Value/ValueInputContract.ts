@@ -7,6 +7,7 @@ import type { SubjectId } from '@/domain/SubjectId';
 export interface ValueInputProps<T extends PropertyDefinition> {
 	modelValue: Value | undefined;
 	label?: string;
+	schemaName?: string;
 	property: T;
 	/**
 	 * Violations for this field, pre-filtered by the parent to ones whose

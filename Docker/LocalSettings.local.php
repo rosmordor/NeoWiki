@@ -6,6 +6,13 @@ $wgSitename = "Knowledge Base";
 // Switch NeoWiki to the Subject-first mode
 $wgNeoWikiSubjectFirst = true;
 
+$wgHooks['BeforePageDisplay'][] = static function ( $out ) {
+    $out->addJsConfigVars( [
+        'wgNeoWikiFramedDependentSchemas' => [ 'Fact' ],
+        'wgNeoWikiMultilineTextProperties' => [ 'Fact' => [ 'Details' ] ],
+    ] );
+};
+
 // Set the default date format to dd.mm.YYYY
 $wgDefaultUserOptions['date'] = 'dmy-numeric';
 $wgHooks['LocalisationCacheRecache'][] = static function ( $cache, $code, &$data, $purgeBlobs ) {

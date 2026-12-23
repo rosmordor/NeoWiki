@@ -19,8 +19,9 @@
         "severity": "error"
       }
     },
-    "Address": {
-      "type": "text"
+    "Addresses": {
+      "type": "text",
+      "multiple": true
     },
     "Region": {
       "type": "text"
@@ -45,6 +46,17 @@
     },
     "Web links": {
       "type": "url",
+      "multiple": true
+    },
+    "Details": {
+      "type": "text",
+      "multiple": true
+    },
+    "Facts": {
+      "type": "relation",
+      "targetSchemas": [
+        "Fact"
+      ],
       "multiple": true
     },
     "Ownerships": {

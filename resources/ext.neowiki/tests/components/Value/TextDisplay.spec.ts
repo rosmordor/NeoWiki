@@ -18,6 +18,13 @@ function createWrapperWithValue( value: Value ): ReturnType<typeof mount> {
 }
 
 describe( 'TextDisplay', () => {
+	it( 'preserves line breaks in displayed text', () => {
+		const wrapper = createWrapper( 'First line\nSecond line' );
+
+		expect( wrapper.element.textContent ).toBe( 'First lineSecond line' );
+		expect( wrapper.findAll( 'br' ) ).toHaveLength( 1 );
+	} );
+
 	it( 'renders a single text value correctly', () => {
 		const wrapper = createWrapper( 'John Doe' );
 

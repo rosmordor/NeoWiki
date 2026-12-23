@@ -1,5 +1,8 @@
 <template>
-	<div class="ext-neowiki-dependent-subject-display">
+	<div
+		class="ext-neowiki-dependent-subject-display"
+		:class="{ 'ext-neowiki-dependent-subject-display--framed': framed }"
+	>
 		<div
 			v-if="showsSchemaName"
 			class="ext-neowiki-dependent-subject-display__schema"
@@ -18,11 +21,16 @@ import type { Subject } from '@/domain/Subject';
 import SchemaNameDisplay from '@/components/common/SchemaNameDisplay.vue';
 import SubjectStatementsView from '@/components/SubjectsManager/SubjectStatementsView.vue';
 import { subjectSchemaDisplayName } from '@/presentation/schemaNameToShow';
+import { FullUrlDisplayKey } from '@/components/Value/ValueDisplayContract.ts';
+import { computed, provide } from 'vue';
 
-defineProps<{
+const props = defineProps<{
 	subject: Subject;
 	showsSchemaName: boolean;
+	framed?: boolean;
 }>();
+
+provide( FullUrlDisplayKey, computed( () => props.framed === true ) );
 </script>
 
 <style lang="less">
@@ -48,6 +56,21 @@ defineProps<{
 	.ext-neowiki-subject-statements__item {
 		padding-block: @spacing-25;
 		border-top: 0;
+	}
+
+	&--framed .ext-neowiki-subject-statements__property::after {
+		content: ':';
+	}
+
+	&--framed .ext-neowiki-subject-statements__item--type-text,
+	&--framed .ext-neowiki-subject-statements__item--type-url {
+		flex-direction: column;
+		align-items: stretch;
+	}
+
+	&--framed .ext-neowiki-subject-statements__item--type-text > *,
+	&--framed .ext-neowiki-subject-statements__item--type-url > * {
+		flex: none;
 	}
 }
 </style>
