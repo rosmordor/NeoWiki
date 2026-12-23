@@ -62,19 +62,20 @@ test( 'invalid seed Subject identities stop the import before writing pages', {
 		fs.cpSync( 'KnowledgeBase', seed, { recursive: true } );
 		let result = spawnSync( 'docker', [ 'cp', seed, container + ':' + destination ], { encoding: 'utf8' } );
 		assert.equal( result.status, 0, result.stderr );
-		const subjectFile = path.join( seed, 'Subject', 'Germany.json' );
+		const subjectFile = path.join( seed, 'Subject', 'Countries', 'Germany.json' );
 		const valid = JSON.parse( fs.readFileSync( subjectFile, 'utf8' ) );
 		const cases = [
 			{ contents: '{', error: /Germany.*JSON/i },
 			{ contents: JSON.stringify( { subjects: valid.subjects } ), error: /Germany.*mainSubject/i },
 			{ contents: JSON.stringify( { ...valid, mainSubject: 'not-an-id' } ), error: /Germany.*mainSubject/i },
 			{ contents: JSON.stringify( { ...valid, subjects: {} } ), error: /Germany.*mainSubject/i },
-			{ contents: fs.readFileSync( path.join( seed, 'Subject', 'Estonia.json' ), 'utf8' ), error: /(?:Estonia|Germany).*duplicate/i }
+			{ contents: fs.readFileSync( path.join( seed, 'Subject', 'Countries', 'Estonia.json' ), 'utf8' ), error: /(?:Estonia|Germany).*duplicate/i },
+			{ contents: fs.readFileSync( path.join( seed, 'Subject', 'Person', 'Doe John.json' ), 'utf8' ), error: /(?:Doe John|Germany).*duplicate/i }
 		];
 		const before = await get( '/api.php?action=query&titles=Main%20Page&prop=info&format=json&formatversion=2' );
 		for ( const { contents, error } of cases ) {
 			fs.writeFileSync( subjectFile, contents );
-			result = spawnSync( 'docker', [ 'cp', subjectFile, container + ':' + destination + '/Subject/Germany.json' ], { encoding: 'utf8' } );
+			result = spawnSync( 'docker', [ 'cp', subjectFile, container + ':' + destination + '/Subject/Countries/Germany.json' ], { encoding: 'utf8' } );
 			assert.equal( result.status, 0, result.stderr );
 			result = spawnSync( 'docker', [
 				'exec', '-e', 'MW_INSTALL_PATH=/var/www/html/w', container,

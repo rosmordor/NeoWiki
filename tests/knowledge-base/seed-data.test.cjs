@@ -17,11 +17,13 @@ test( 'the Knowledge Base provides its own Schemas', () => {
 } );
 
 test( 'the seed has four countries and John Doe, whose country relation resolves', () => {
-	const subjects = fs.readdirSync( path.join( root, 'Subject' ) ).map( ( name ) => {
-		const page = read( 'Subject', name );
+	const folders = [ [ 'Countries', 'Country' ], [ 'Person', 'Person' ] ];
+	const subjects = folders.flatMap( ( [ folder, schema ] ) => fs.readdirSync( path.join( root, 'Subject', folder ) ).map( ( name ) => {
+		const page = read( 'Subject', folder, name );
 		assert.ok( page.subjects[ page.mainSubject ] );
+		assert.equal( page.subjects[ page.mainSubject ].schema, schema );
 		return { id: page.mainSubject, ...page.subjects[ page.mainSubject ] };
-	} );
+	} ) );
 	assert.deepEqual(
 		subjects.filter( ( subject ) => subject.schema === 'Country' ).map( ( subject ) => subject.label ).sort(),
 		[ 'Estonia', 'Germany', 'Russia', 'USA' ]
@@ -29,7 +31,7 @@ test( 'the seed has four countries and John Doe, whose country relation resolves
 	const people = subjects.filter( ( subject ) => subject.schema === 'Person' );
 	assert.equal( people.length, 1 );
 	assert.equal( people[ 0 ].label, 'John Doe' );
-	assert.equal( read( 'Subject', 'Doe John.json' ).mainSubject, people[ 0 ].id );
+	assert.equal( read( 'Subject', 'Person', 'Doe John.json' ).mainSubject, people[ 0 ].id );
 	const relation = people[ 0 ].statements.Countries.value[ 0 ];
 	assert.match( relation.id, /^r[1-9A-HJ-NP-Za-km-z]{14}$/ );
 	assert.equal( subjects.find( ( subject ) => subject.id === relation.target ).label, 'USA' );
@@ -37,7 +39,7 @@ test( 'the seed has four countries and John Doe, whose country relation resolves
 
 test( 'country seed filenames match their labels', () => {
 	for ( const label of [ 'Estonia', 'Germany', 'Russia', 'USA' ] ) {
-		const page = read( 'Subject', label + '.json' );
+		const page = read( 'Subject', 'Countries', label + '.json' );
 		assert.equal( page.subjects[ page.mainSubject ].label, label );
 	}
 } );

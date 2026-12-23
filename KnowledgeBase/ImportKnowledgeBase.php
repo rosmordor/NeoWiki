@@ -2,6 +2,7 @@
 
 declare( strict_types = 1 );
 
+use FileFetcher\FileFetcher;
 use FileFetcher\SimpleFileFetcher;
 use MediaWiki\CommentStore\CommentStoreComment;
 use MediaWiki\Content\WikitextContent;
@@ -64,8 +65,18 @@ class ImportKnowledgeBase extends Maintenance implements ImportPresenter {
 		$demoRoot = NeoWikiExtension::getInstance()->getNeoWikiRootDirectory() . '/DemoData';
 		$schemas = new SchemaContentSource( __DIR__ . '/Schema', $fetcher );
 		$subjects = new class( __DIR__ . '/Subject', $fetcher ) extends SubjectPageSource {
+			public function __construct( private readonly string $root, private readonly FileFetcher $fetcher ) {
+				parent::__construct( $root, $fetcher );
+			}
+
 			public function getSubjectPages(): array {
 				$seenIds = [];
+				$pages = parent::getSubjectPages();
+				foreach ( new DirectoryIterator( $this->root ) as $entry ) {
+					if ( !$entry->isDot() && $entry->isDir() && !$entry->isLink() ) {
+						array_push( $pages, ...( new SubjectPageSource( $entry->getPathname(), $this->fetcher ) )->getSubjectPages() );
+					}
+				}
 				return array_map(
 					static function ( SubjectPageData $page ) use ( &$seenIds ): SubjectPageData {
 						try {
@@ -94,7 +105,7 @@ class ImportKnowledgeBase extends Maintenance implements ImportPresenter {
 						}
 						return new SubjectPageData( $name, $main?->getText() ?? $page->wikitext, $page->subjectsJson );
 					},
-					parent::getSubjectPages()
+					$pages
 				);
 			}
 		};
