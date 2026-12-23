@@ -1,0 +1,3 @@
+Persons using the Person Schema, listed alphabetically.
+
+<div id="alphabetical-subjects" data-schema="Person">Enable JavaScript to see the alphabetical list, or visit [[Special:Subjects/Person|Person subjects]].</div>

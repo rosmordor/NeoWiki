@@ -210,7 +210,7 @@ help:
 
 # ---- Lifecycle (host only) ---------------------------------------------------
 
-.PHONY: up pull demo upgrade dev dev-tools _dev-tools-impl down remove logs ps print-services bash _preflight doctor
+.PHONY: up pull demo knowledge-base upgrade dev dev-tools _dev-tools-impl down remove logs ps print-services bash _preflight doctor
 .PHONY: _require-image-tag _require-matching-image _save-selection
 
 # Fail fast on a broken Docker runtime (Docker or Compose missing, daemon down or
@@ -256,6 +256,10 @@ demo: _require-image-tag _preflight _save-selection ## One-command demo: pull im
 	@echo ""
 	@echo "Demo wiki ready at: http://localhost:$$MW_SERVER_PORT"
 	@echo "Log in as AdminName (password: $$MW_ADMIN_PASSWORD)."
+
+knowledge-base: ## Start the demo stack and install the Knowledge Base menu and directories
+	$(MAKE) --no-print-directory demo
+	$(MAKE) --no-print-directory import-knowledge-base
 
 upgrade: _require-image-tag _preflight _save-selection ## Move the demo stack to this checkout's image: pull, restart, migrate, rebuild the graph
 	$(DC) pull
@@ -675,7 +679,7 @@ ts-lint: _wait-node ## Run TS linter
 
 # ---- Maintenance -------------------------------------------------------------
 
-.PHONY: reset import-demo-data rebuild-graph-databases update-dot-php smoke-test
+.PHONY: reset import-demo-data import-knowledge-base rebuild-graph-databases update-dot-php smoke-test
 
 # Wipe and reseed the dev stack. The teardown (make remove) is stack-agnostic —
 # --remove-orphans reaps the dev sidecars too — while the up must be the dev
@@ -689,6 +693,12 @@ reset: ## Wipe the stack's volumes and reseed demo data (recreates the dev stack
 
 import-demo-data: ## Import the NeoWiki demo subjects
 	$(EXEC_MW_ROOT) php maintenance/run.php NeoWiki:ImportDemoData
+
+import-knowledge-base: ## Install the Knowledge Base sidebar and directories
+	$(EXEC_MW_ROOT) php maintenance/run.php edit 'MediaWiki:Sidebar' < KnowledgeBase/MediaWiki/Sidebar.wikitext
+	$(EXEC_MW_ROOT) php maintenance/run.php edit 'Organizations' < KnowledgeBase/Page/Organizations.wikitext
+	$(EXEC_MW_ROOT) php maintenance/run.php edit 'Persons' < KnowledgeBase/Page/Persons.wikitext
+	$(EXEC_MW_ROOT) php maintenance/run.php edit 'MediaWiki:Common.js' < KnowledgeBase/MediaWiki/Common.js
 
 rebuild-graph-databases: ## Rebuild every configured backend's projection from MariaDB
 	$(EXEC_MW_ROOT) php maintenance/run.php NeoWiki:RebuildGraphDatabases

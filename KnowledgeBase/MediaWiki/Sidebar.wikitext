@@ -1,0 +1,6 @@
+* Main menu
+** mainpage|mainpage-description
+** Organizations|Organizations
+** Persons|Persons
+* Technical
+** Special:Schemas|Schemas
