@@ -291,21 +291,35 @@ function updateDefaultLabel(): void {
 	}
 
 	const property = defaultLabelProperties?.[ props.schema.getName() ];
-	if ( typeof property !== 'string' || subjectEditorRef.value === null ) {
+	if (
+		subjectEditorRef.value === null ||
+		( typeof property !== 'string' &&
+			( !Array.isArray( property ) || !property.every( ( name: unknown ): name is string => typeof name === 'string' ) ) )
+	) {
 		return;
 	}
 
-	const name = new PropertyName( property );
+	const properties = typeof property === 'string' ? [ property ] : property;
 	const current = subjectEditorRef.value.getSubjectData();
-	if ( !current.has( name ) ) {
-		return;
+	const values: string[] = [];
+
+	for ( const propertyName of properties ) {
+		const name = new PropertyName( propertyName );
+		if ( !current.has( name ) ) {
+			return;
+		}
+
+		const statement = current.get( name );
+		if ( statement.propertyType !== TextType.typeName ||
+			( statement.value !== undefined && statement.value.type !== ValueType.String ) ) {
+			return;
+		}
+		values.push( statement.value?.parts[ 0 ] ?? '' );
 	}
 
-	const statement = current.get( name );
-	if ( statement.propertyType === TextType.typeName &&
-		( statement.value === undefined || statement.value.type === ValueType.String ) ) {
-		label.value = statement.value?.parts[ 0 ] ?? '';
-	}
+	label.value = typeof property === 'string' ?
+		values[ 0 ] ?? '' :
+		values.map( ( value ) => value.trim() ).filter( ( value ) => value !== '' ).join( ' ' );
 }
 
 function handleLabelChange(): void {

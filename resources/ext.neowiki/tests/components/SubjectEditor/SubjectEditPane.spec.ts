@@ -818,6 +818,75 @@ describe( 'SubjectEditPane', () => {
 				expect( labelInput( wrapper ).element.value ).toBe( '' );
 			} );
 		} );
+
+		describe( 'a configured Person label default', () => {
+			const schema = newSchema( {
+				title: 'Person',
+				properties: new PropertyDefinitionList( [
+					newTextProperty( { name: 'First name' } ),
+					newTextProperty( { name: 'Last name' } ),
+					newTextProperty( { name: 'Middle name' } ),
+				] ),
+			} );
+			const person = newSubject( {
+				id: 's33333333333333', label: null, schemaName: 'Person', pageIdentifiers: testPage,
+			} );
+
+			beforeEach( () => {
+				wikiConfig.wgNeoWikiDefaultLabelProperties = {
+					Person: [ 'Last name', 'First name', 'Middle name' ],
+				};
+			} );
+
+			function labelInput( wrapper: VueWrapper ): Omit<DOMWrapper<HTMLInputElement>, 'exists'> {
+				return wrapper.get( '.ext-neowiki-subject-edit-pane__label input' );
+			}
+
+			function nameInput( wrapper: VueWrapper, index: number ): DOMWrapper<HTMLInputElement> {
+				return wrapper.findAll<HTMLInputElement>( '.ext-neowiki-subject-editor input' )[ index ];
+			}
+
+			it( 'follows the available names in order and saves without extra spaces', async () => {
+				const wrapper = mountPane( { subject: person, schema, isNew: true } );
+				await nameInput( wrapper, 0 ).setValue( ' John ' );
+				expect( labelInput( wrapper ).element.value ).toBe( 'John' );
+				await nameInput( wrapper, 1 ).setValue( ' Doe ' );
+				expect( labelInput( wrapper ).element.value ).toBe( 'Doe John' );
+				await nameInput( wrapper, 2 ).setValue( '  ' );
+				expect( labelInput( wrapper ).element.value ).toBe( 'Doe John' );
+				await nameInput( wrapper, 2 ).setValue( ' Ronald ' );
+				expect( labelInput( wrapper ).element.value ).toBe( 'Doe John Ronald' );
+				expect( ( ( wrapper.vm as any ).buildUpdatedSubject() as Subject ).getLabel() ).toBe( 'Doe John Ronald' );
+				await nameInput( wrapper, 2 ).setValue( '' );
+				expect( labelInput( wrapper ).element.value ).toBe( 'Doe John' );
+			} );
+
+			it( 'does not overwrite an edited or cleared Label', async () => {
+				const wrapper = mountPane( { subject: person, schema, isNew: true } );
+				await nameInput( wrapper, 1 ).setValue( 'Doe' );
+				expect( labelInput( wrapper ).element.value ).toBe( 'Doe' );
+				await labelInput( wrapper ).setValue( 'Chosen' );
+				await nameInput( wrapper, 0 ).setValue( 'John' );
+				expect( labelInput( wrapper ).element.value ).toBe( 'Chosen' );
+				await labelInput( wrapper ).setValue( '' );
+				await nameInput( wrapper, 2 ).setValue( 'Ronald' );
+				expect( ( ( wrapper.vm as any ).buildUpdatedSubject() as Subject ).getLabel() ).toBeNull();
+			} );
+
+			it( 'initializes a new draft with existing names but does not rename existing Persons', async () => {
+				const subject = person.withStatements( new StatementList( [
+					new Statement( new PropertyName( 'First name' ), TextType.typeName, newStringValue( 'John' ) ),
+					new Statement( new PropertyName( 'Last name' ), TextType.typeName, newStringValue( 'Doe' ) ),
+				] ) );
+				const draft = mountPane( { subject, schema, isNew: true } );
+				await nextTick();
+				expect( labelInput( draft ).element.value ).toBe( 'Doe John' );
+
+				const existing = mountPane( { subject, schema } );
+				await nameInput( existing, 0 ).setValue( 'Jane' );
+				expect( ( ( existing.vm as any ).buildUpdatedSubject() as Subject ).getLabel() ).toBeNull();
+			} );
+		} );
 	} );
 
 	describe( 'A Dependent Subject edited on its own', () => {
