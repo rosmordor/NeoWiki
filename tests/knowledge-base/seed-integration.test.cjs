@@ -23,6 +23,17 @@ async function get( endpoint ) {
 	return response.json();
 }
 
+test( 'new Organizations start at Legal name without changing Person focus', { skip: !wiki }, async () => {
+	const response = await fetch( wiki + '/index.php?title=Main_Page' );
+	assert.equal( response.ok, true );
+	const page = await response.text();
+	const config = page.match( /"wgNeoWikiInitialFocusProperties":(\{[^}]*\})/ );
+	assert.ok( config, 'The wiki exposes its initial-focus configuration' );
+	const focusProperties = JSON.parse( config[ 1 ] );
+	assert.equal( focusProperties.Organization, 'Legal name' );
+	assert.equal( focusProperties.Person, 'Last name' );
+} );
+
 test( 'migration replaces demo content while preserving unrelated pages', { skip: !wiki }, async () => {
 	const schemas = await get( '/api.php?action=query&list=allpages&apnamespace=7474&aplimit=500&format=json&formatversion=2' );
 	assert.deepEqual( schemas.query.allpages.map( ( page ) => page.title ).sort(), [

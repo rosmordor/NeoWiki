@@ -1688,6 +1688,25 @@ describe( 'SubjectEditorDialog', () => {
 			expect( controlOf( wrapper, 'neowiki-subject-editor-label', 'input' ) ).toBeTruthy();
 		} );
 
+		it( 'opens a new Organization on Legal name', async () => {
+			wikiConfig.wgNeoWikiInitialFocusProperties = { Organization: 'Legal name' };
+			const schema = newSchema( {
+				title: 'Organization',
+				properties: new PropertyDefinitionList( [
+					createPropertyDefinitionFromJson( 'External ID', { type: TextType.typeName } ),
+					createPropertyDefinitionFromJson( 'Legal name', { type: TextType.typeName } ),
+				] ),
+			} );
+			const organization = newSubject( {
+				id: rootSubjectId, label: null, schemaName: 'Organization', pageIdentifiers: unresolvedPage(),
+			} );
+			const wrapper = mountComponent(
+				false, {}, undefined, schema, {}, organization, document.body, vi.fn(), { rootIsNew: true },
+			);
+
+			await vi.waitFor( () => expect( document.activeElement ).toBe( controlOf( wrapper, 'Legal name', 'input' ) ) );
+		} );
+
 		it( 'falls back to the Label if the configured property is absent', async () => {
 			wikiConfig.wgNeoWikiInitialFocusProperties = { TestSchema: 'Missing' };
 			const wrapper = mountOpenOn( schemaStartingWith( { type: TextType.typeName } ), { rootIsNew: true } );
