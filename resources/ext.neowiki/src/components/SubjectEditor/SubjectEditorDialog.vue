@@ -905,7 +905,11 @@ async function loadRoot(): Promise<void> {
 watch( shown, ( isShown ) => {
 	if ( isShown ) {
 		cancelOpeningFocus();
-		cancelOpeningFocus = focusOnceDialogOpens( () => focusPane( rootPaneId.value, { preventScroll: true } ) );
+		const configured = mw.config.get( 'wgNeoWikiInitialFocusProperties' ) as Record<string, unknown> | null;
+		const property = props.rootIsNew === true ? configured?.[ currentSchema.value.getName() ] : undefined;
+		cancelOpeningFocus = focusOnceDialogOpens( () => focusPane(
+			rootPaneId.value, { preventScroll: true }, typeof property === 'string' ? property : undefined
+		) );
 	}
 }, { flush: 'post' } );
 
@@ -935,12 +939,24 @@ onBeforeUnmount( () => {
 } );
 
 // When no field can take the focus, the pane holds it: that is what its tabindex="-1" is for.
-async function focusPane( paneId: string, options?: { preventScroll: boolean } ): Promise<void> {
+async function focusPane( paneId: string, options?: { preventScroll: boolean }, property?: string ): Promise<void> {
 	await nextTick();
 
 	const panel = document.getElementById( `ext-neowiki-panel-${ paneId }` );
 
 	if ( panel !== null ) {
+		if ( property !== undefined ) {
+			const field = [ ...panel.querySelectorAll<HTMLElement>(
+				'.ext-neowiki-subject-editor > [data-mw-neowiki-property]'
+			) ].find( ( candidate ) => candidate.dataset.mwNeowikiProperty === property );
+			const input = field?.querySelector<HTMLElement>(
+				'input:not([type="hidden"]):not(:disabled):not([role="combobox"]), textarea:not(:disabled)'
+			);
+			if ( input ) {
+				input.focus( options );
+				return;
+			}
+		}
 		focusFirstValueControl( panel, options );
 	}
 }

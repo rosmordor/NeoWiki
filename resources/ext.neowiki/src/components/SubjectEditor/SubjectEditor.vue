@@ -3,6 +3,7 @@
 		<CdxField
 			v-for="( field, index ) in fields"
 			:key="field.propertyName.toString()"
+			:data-mw-neowiki-property="field.propertyName.toString()"
 		>
 			<component
 				:is="valueEditingComponent( field )"

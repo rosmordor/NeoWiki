@@ -1667,6 +1667,41 @@ describe( 'SubjectEditorDialog', () => {
 			await vi.waitFor( () => expect( document.activeElement )
 				.toBe( controlOf( wrapper, 'neowiki-subject-editor-label', 'input' ) ) );
 		} );
+
+		it( 'opens a new Person on Last name while retaining the editable Label', async () => {
+			wikiConfig.wgNeoWikiInitialFocusProperties = { Person: 'Last name' };
+			const schema = newSchema( {
+				title: 'Person',
+				properties: new PropertyDefinitionList( [
+					createPropertyDefinitionFromJson( 'First name', { type: TextType.typeName } ),
+					createPropertyDefinitionFromJson( 'Last name', { type: TextType.typeName } ),
+				] ),
+			} );
+			const person = newSubject( {
+				id: rootSubjectId, label: null, schemaName: 'Person', pageIdentifiers: unresolvedPage(),
+			} );
+			const wrapper = mountComponent(
+				false, {}, undefined, schema, {}, person, document.body, vi.fn(), { rootIsNew: true },
+			);
+
+			await vi.waitFor( () => expect( document.activeElement ).toBe( controlOf( wrapper, 'Last name', 'input' ) ) );
+			expect( controlOf( wrapper, 'neowiki-subject-editor-label', 'input' ) ).toBeTruthy();
+		} );
+
+		it( 'falls back to the Label if the configured property is absent', async () => {
+			wikiConfig.wgNeoWikiInitialFocusProperties = { TestSchema: 'Missing' };
+			const wrapper = mountOpenOn( schemaStartingWith( { type: TextType.typeName } ), { rootIsNew: true } );
+
+			await vi.waitFor( () => expect( document.activeElement )
+				.toBe( controlOf( wrapper, 'neowiki-subject-editor-label', 'input' ) ) );
+		} );
+
+		it( 'does not use the creation focus for an existing Subject', async () => {
+			wikiConfig.wgNeoWikiInitialFocusProperties = { TestSchema: 'Second' };
+			const wrapper = mountOpenOn( schemaStartingWith( { type: TextType.typeName } ) );
+
+			await vi.waitFor( () => expect( document.activeElement ).toBe( controlOf( wrapper, 'First', 'input' ) ) );
+		} );
 	} );
 
 	describe( 'Panes', () => {

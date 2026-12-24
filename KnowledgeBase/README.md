@@ -18,7 +18,7 @@ and does not build the frontend changes.
 
 When creating an Organization, its Label follows its Legal name until the Label is edited. A new
 Person's Label similarly follows the Last name, First name and optional Middle name, in that order.
-Later changes to those properties do not change the stored Label.
+The new Person form opens on Last name. Later changes to those properties do not change the stored Label.
 
 Organization pages show an alphabetical employee list from their `Employments` Relations after the
 Subject's details and before the reference sections. The original Statement remains visible. The list

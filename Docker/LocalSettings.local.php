@@ -15,6 +15,7 @@ $wgHooks['BeforePageDisplay'][] = static function ( $out ) {
             'Organization' => 'Legal name',
             'Person' => [ 'Last name', 'First name', 'Middle name' ],
         ],
+        'wgNeoWikiInitialFocusProperties' => [ 'Person' => 'Last name' ],
     ] );
 };
 
