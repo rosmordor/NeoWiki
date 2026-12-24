@@ -7,13 +7,13 @@
         "severity": "error"
       }
     },
-    "First name": {
+    "Last name": {
       "type": "text",
       "required": {
         "severity": "error"
       }
     },
-    "Last name": {
+    "First name": {
       "type": "text",
       "required": {
         "severity": "error"
