@@ -729,6 +729,95 @@ describe( 'SubjectEditPane', () => {
 			expect( ( wrapper.get( '.ext-neowiki-subject-edit-pane__label input' ).element as HTMLInputElement ).value )
 				.toBe( 'Ada' );
 		} );
+
+		describe( 'a configured Organization label default', () => {
+			const schema = newSchema( {
+				title: 'Organization',
+				properties: new PropertyDefinitionList( [ newTextProperty( { name: 'Legal name' } ) ] ),
+			} );
+			const organization = newSubject( {
+				id: 's33333333333333', label: null, schemaName: 'Organization', pageIdentifiers: testPage,
+			} );
+
+			beforeEach( () => {
+				wikiConfig.wgNeoWikiDefaultLabelProperties = { Organization: 'Legal name' };
+			} );
+
+			function labelInput( wrapper: VueWrapper ): Omit<DOMWrapper<HTMLInputElement>, 'exists'> {
+				return wrapper.get( '.ext-neowiki-subject-edit-pane__label input' );
+			}
+
+			function legalNameInput( wrapper: VueWrapper ): Omit<DOMWrapper<HTMLInputElement>, 'exists'> {
+				return wrapper.get( '.ext-neowiki-subject-editor input' );
+			}
+
+			it( 'follows the Legal name until the Label is edited and saves the result', async () => {
+				const wrapper = mountPane( { subject: organization, schema, isNew: true } );
+
+				await legalNameInput( wrapper ).setValue( 'Acme Ltd' );
+				expect( labelInput( wrapper ).element.value ).toBe( 'Acme Ltd' );
+				await legalNameInput( wrapper ).setValue( 'Acme Limited' );
+				expect( labelInput( wrapper ).element.value ).toBe( 'Acme Limited' );
+				expect( ( ( wrapper.vm as any ).buildUpdatedSubject() as Subject ).getLabel() ).toBe( 'Acme Limited' );
+
+				await legalNameInput( wrapper ).setValue( '' );
+				expect( labelInput( wrapper ).element.value ).toBe( '' );
+				await legalNameInput( wrapper ).setValue( 'Acme Limited' );
+				await labelInput( wrapper ).setValue( 'Acme' );
+				await legalNameInput( wrapper ).setValue( 'Acme Corporation' );
+				expect( labelInput( wrapper ).element.value ).toBe( 'Acme' );
+				expect( ( ( wrapper.vm as any ).buildUpdatedSubject() as Subject ).getLabel() ).toBe( 'Acme' );
+			} );
+
+			it( 'respects a Label entered or cleared before the Legal name', async () => {
+				const wrapper = mountPane( { subject: organization, schema, isNew: true } );
+				await labelInput( wrapper ).setValue( 'Chosen' );
+				await labelInput( wrapper ).setValue( '' );
+				await legalNameInput( wrapper ).setValue( 'Acme Ltd' );
+
+				expect( labelInput( wrapper ).element.value ).toBe( '' );
+				expect( ( ( wrapper.vm as any ).buildUpdatedSubject() as Subject ).getLabel() ).toBeNull();
+			} );
+
+			it( 'respects a cleared default when the Legal name changes', async () => {
+				const wrapper = mountPane( { subject: organization, schema, isNew: true } );
+				await legalNameInput( wrapper ).setValue( 'Acme Ltd' );
+				await labelInput( wrapper ).setValue( '' );
+				await legalNameInput( wrapper ).setValue( 'Acme Limited' );
+
+				expect( labelInput( wrapper ).element.value ).toBe( '' );
+				expect( ( ( wrapper.vm as any ).buildUpdatedSubject() as Subject ).getLabel() ).toBeNull();
+			} );
+
+			it( 'starts with the Legal name already present on a new draft', async () => {
+				const subject = organization.withStatements( new StatementList( [
+					new Statement( new PropertyName( 'Legal name' ), TextType.typeName, newStringValue( 'Acme Ltd' ) ),
+				] ) );
+				const wrapper = mountPane( { subject, schema, isNew: true } );
+				await nextTick();
+
+				expect( labelInput( wrapper ).element.value ).toBe( 'Acme Ltd' );
+			} );
+
+			it( 'keeps a Label supplied with the draft', async () => {
+				const wrapper = mountPane( { subject: organization.withLabel( 'Chosen' ), schema, isNew: true } );
+				await legalNameInput( wrapper ).setValue( 'Acme Ltd' );
+
+				expect( labelInput( wrapper ).element.value ).toBe( 'Chosen' );
+			} );
+
+			it( 'leaves existing Organizations and other Schemas unchanged', async () => {
+				const existing = mountPane( { subject: organization, schema } );
+				await legalNameInput( existing ).setValue( 'Acme Ltd' );
+				expect( ( ( existing.vm as any ).buildUpdatedSubject() as Subject ).getLabel() ).toBeNull();
+
+				const otherSchema = schema.withName( 'Other' );
+				const other = newSubject( { label: null, schemaName: 'Other', pageIdentifiers: testPage } );
+				const wrapper = mountPane( { subject: other, schema: otherSchema, isNew: true } );
+				await legalNameInput( wrapper ).setValue( 'Other name' );
+				expect( labelInput( wrapper ).element.value ).toBe( '' );
+			} );
+		} );
 	} );
 
 	describe( 'A Dependent Subject edited on its own', () => {

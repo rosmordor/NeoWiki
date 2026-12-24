@@ -21,7 +21,7 @@
 				</template>
 				<CdxTextInput
 					v-model="label"
-					@update:model-value="handleEditorChange"
+					@update:model-value="handleLabelChange"
 					@blur="handleEditorBlur"
 				/>
 			</CdxField>
@@ -64,7 +64,7 @@
 			:statements="statements"
 			:schema="props.schema"
 			:server-violations="serverViolations"
-			@change="handleEditorChange"
+			@change="handleStatementChange"
 			@relation-change="handleRelationChange"
 			@dependent-subject-change="handleDependentSubjectChange"
 			@focusout="handleEditorBlur"
@@ -110,6 +110,9 @@ import { subjectLabelPlaceholder } from '@/presentation/subjectLabelPlaceholder.
 import { subjectDisplayName } from '@/presentation/subjectDisplayName.ts';
 import EditableText from '@/components/common/EditableText.vue';
 import { StatementList } from '@/domain/StatementList.ts';
+import { PropertyName } from '@/domain/PropertyDefinition.ts';
+import { TextType } from '@/domain/propertyTypes/Text.ts';
+import { ValueType } from '@/domain/Value.ts';
 import { Subject } from '@/domain/Subject.ts';
 import { enteredSubjectLabel } from '@/domain/enteredSubjectLabel.ts';
 import { SubjectId } from '@/domain/SubjectId.ts';
@@ -192,12 +195,15 @@ function handleRelationChange(): void {
 
 // A pane mounted again holds Dependent Subjects that can point at drafts still to be written.
 onMounted( () => {
+	updateDefaultLabel();
 	editedDependentSubjects.value = buildDependentSubjects();
 } );
 
 const subjectsAreDependent = computed( (): boolean => props.schema.subjectsAreDependent() );
 
 const label = ref( props.subject.getLabel() ?? '' );
+const labelEdited = ref( props.subject.getLabel() !== null );
+const defaultLabelProperties = mw.config.get( 'wgNeoWikiDefaultLabelProperties' ) as Record<string, unknown> | null;
 
 const storedLabel = computed( (): string | null => enteredSubjectLabel( label.value ) );
 
@@ -228,6 +234,7 @@ const labelPlaceholder = computed( (): string => subjectLabelPlaceholder( props.
 // A label of nothing but spaces is no label, so the field reads as empty rather than blank.
 function setLabel( value: string ): void {
 	label.value = enteredSubjectLabel( value ) === null ? '' : value;
+	labelEdited.value = true;
 	handleEditorChange();
 	handleEditorBlur();
 }
@@ -277,6 +284,39 @@ const { violations: serverViolations, revalidate, flush } = useSubjectValidation
 );
 
 let dirtySinceValidation = false;
+
+function updateDefaultLabel(): void {
+	if ( !props.isNew || subjectsAreDependent.value || labelEdited.value ) {
+		return;
+	}
+
+	const property = defaultLabelProperties?.[ props.schema.getName() ];
+	if ( typeof property !== 'string' || subjectEditorRef.value === null ) {
+		return;
+	}
+
+	const name = new PropertyName( property );
+	const current = subjectEditorRef.value.getSubjectData();
+	if ( !current.has( name ) ) {
+		return;
+	}
+
+	const statement = current.get( name );
+	if ( statement.propertyType === TextType.typeName &&
+		( statement.value === undefined || statement.value.type === ValueType.String ) ) {
+		label.value = statement.value?.parts[ 0 ] ?? '';
+	}
+}
+
+function handleLabelChange(): void {
+	labelEdited.value = true;
+	handleEditorChange();
+}
+
+function handleStatementChange(): void {
+	updateDefaultLabel();
+	handleEditorChange();
+}
 
 function handleEditorChange(): void {
 	markChanged();
@@ -344,6 +384,7 @@ watch( [ subjectEditorRef, () => props.schema ], ( [ editor ] ) => {
 // draft graph with relations the form no longer displays.
 watch( () => props.subject, ( newSubject ) => {
 	label.value = newSubject.getLabel() ?? '';
+	labelEdited.value = newSubject.getLabel() !== null;
 	editedSubject.value = newSubject;
 	editedDependentSubjects.value = [];
 } );
