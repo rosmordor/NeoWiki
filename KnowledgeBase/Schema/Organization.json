@@ -58,13 +58,6 @@
       ],
       "multiple": true
     },
-    "Managements": {
-      "type": "relation",
-      "targetSchemas": [
-        "ManagementLink"
-      ],
-      "multiple": true
-    },
     "Employments": {
       "type": "relation",
       "targetSchemas": [

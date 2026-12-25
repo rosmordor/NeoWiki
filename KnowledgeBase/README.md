@@ -38,8 +38,13 @@ Add owners one at a time; the link's details page allows its percentage, dates a
 An owner may be a Person or an Organization. Up to 50 referencing Subjects are checked, so the section
 may be incomplete; it is not shown on historical revisions.
 
-The Person and Organization Schemas no longer define `Ownerships`. Updating an existing wiki's Schemas
-does not delete old `Ownerships` Statements; the section uses the Relations on the Ownership Links instead.
+Person and Organization pages also show Managements from incoming `ManagementLink` Relations. A Person
+page lists managed Organizations; an Organization page lists its Managers. Use **Add managed Organization**
+or **Add manager** to create a Management Link, then edit its dates and details on the link's page. The
+same lookup limit and historical-revision restriction apply.
+
+The Person and Organization Schemas no longer define `Ownerships` or `Managements`. Updating an existing wiki's
+Schemas does not delete old Statements; the sections use the Relations on the link Subjects instead.
 Update those Schema pages separately on existing wikis: `make import-knowledge-base` updates the site
 JavaScript but not Schemas.
 

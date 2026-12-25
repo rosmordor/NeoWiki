@@ -4,11 +4,15 @@ const fs = require( 'node:fs' );
 const vm = require( 'node:vm' );
 
 function element( tag ) {
+	let value = '';
 	return {
 		tag,
 		dataset: {},
 		children: [],
-		value: '',
+		get value() { return value; },
+		set value( next ) {
+			value = tag === 'select' && !this.children.some( ( child ) => child.value === next ) ? '' : next;
+		},
 		append( ...children ) { this.children.push( ...children ); },
 		removeChild( child ) { this.children.splice( this.children.indexOf( child ), 1 ); },
 		replaceChildren( ...children ) { this.children = children; },
@@ -32,6 +36,10 @@ function named( schema, displayName ) {
 
 function ownership( owner, organization ) {
 	return { schema: 'OwnershipLink', statements: { Owner: relation( owner ), Organization: relation( organization ) } };
+}
+
+function management( manager, organization ) {
+	return { schema: 'ManagementLink', statements: { Manager: relation( manager ), Organization: relation( organization ) } };
 }
 
 async function setup( subjects, id, options = {} ) {
@@ -134,6 +142,124 @@ function control( node, name ) {
 	assert.ok( result, name + ' control exists' );
 	return result;
 }
+
+function managementControl( node, name ) {
+	const result = find( node, ( child ) => child.dataset?.managementControl === name );
+	assert.ok( result, name + ' management control exists' );
+	return result;
+}
+
+function managementSection( root ) {
+	let section = root.subjectList.nextElementSibling;
+	while ( section && section.children[ 0 ]?.textContent !== 'Managements' ) {
+		section = section.nextElementSibling;
+	}
+	assert.ok( section, 'Managements section exists' );
+	return section;
+}
+
+test( 'shows managed Organizations and separate Management Link details on a Person page', async () => {
+	const { root } = await setup( {
+		person: named( 'Person', 'Doe John' ),
+		org: named( 'Organization', 'Acme Ltd' ),
+		link1: management( 'person', 'org' ),
+		link2: management( 'person', 'org' )
+	}, 'person' );
+	const section = managementSection( root );
+	assert.match( section.children[ 1 ].textContent, /50.*may be incomplete/i );
+	const group = section.children[ 2 ];
+	assert.equal( group.children[ 0 ].textContent, 'Managed organizations' );
+	const rows = group.children[ 1 ].children;
+	assert.equal( rows.length, 2 );
+	assert.equal( rows[ 0 ].children[ 0 ].textContent, 'Acme Ltd' );
+	assert.equal( rows[ 0 ].children[ 2 ].href, '/wiki/Special:Subject/link1' );
+	assert.equal( rows[ 1 ].children[ 2 ].href, '/wiki/Special:Subject/link2' );
+} );
+
+test( 'shows Managers on an Organization page without a forward Managements Relation', async () => {
+	const { root } = await setup( {
+		person: named( 'Person', 'Doe John' ),
+		org: named( 'Organization', 'Acme Ltd' ),
+		link: management( 'person', 'org' )
+	}, 'org' );
+	const section = managementSection( root );
+	assert.equal( section.children[ 2 ].children[ 0 ].textContent, 'Managers' );
+	const row = section.children[ 2 ].children[ 1 ].children[ 0 ];
+	assert.equal( row.children[ 0 ].textContent, 'Doe John' );
+	assert.equal( row.children[ 2 ].textContent, 'Management details' );
+} );
+
+test( 'creates a Management Link from each side with the correct parties', async () => {
+	for ( const current of [ 'person', 'org' ] ) {
+		const writes = [];
+		const { root, requests } = await setup( {
+			person: named( 'Person', 'Doe John' ),
+			org: named( 'Organization', 'Acme Ltd' )
+		}, current, { writes } );
+		const section = managementSection( root );
+		managementControl( section, current === 'person' ? 'add-managed' : 'add-manager' ).click();
+		await managementControl( section, 'search' ).click();
+		const searchUrl = requests.find( ( url ) => url.includes( '/subjects?' ) );
+		assert.equal( new URL( searchUrl, 'https://wiki.example' ).searchParams.get( 'schema' ),
+			current === 'person' ? 'Organization' : 'Person' );
+		managementControl( section, 'results' ).value = current === 'person' ? 'org' : 'person';
+		managementControl( section, 'results' ).change();
+		await managementControl( section, 'save' ).click();
+		assert.equal( writes[ 0 ].schema, 'ManagementLink' );
+		assert.equal( writes[ 0 ].statements.Manager.value[ 0 ].target, 'person' );
+		assert.equal( writes[ 0 ].statements.Organization.value[ 0 ].target, 'org' );
+	}
+} );
+
+test( 'reports failed Management Link lookups and creation', async () => {
+	const failed = await setup( { person: named( 'Person', 'Doe John' ) }, 'person', { failReferences: true } );
+	assert.match( managementSection( failed.root ).children[ 1 ].textContent, /could not load managements/i );
+
+	const { root } = await setup( {
+		person: named( 'Person', 'Doe John' ),
+		org: named( 'Organization', 'Acme Ltd' )
+	}, 'person', { failWrite: true } );
+	const section = managementSection( root );
+	managementControl( section, 'add-managed' ).click();
+	await managementControl( section, 'search' ).click();
+	managementControl( section, 'results' ).value = 'org';
+	managementControl( section, 'results' ).change();
+	await managementControl( section, 'save' ).click();
+	assert.match( managementControl( section, 'status' ).textContent, /permission denied/i );
+} );
+
+test( 'refreshes Management labels and isolates invalid Ownership Links', async () => {
+	const subjects = {
+		person: named( 'Person', 'Doe John' ),
+		org: named( 'Organization', 'Acme Ltd' ),
+		management: management( 'person', 'org' ),
+		brokenOwnership: { schema: 'OwnershipLink', statements: { Owner: relation( 'person' ) } }
+	};
+	const { root, change, requests } = await setup( subjects, 'person' );
+	assert.match( ownershipSection( root ).children[ 1 ].textContent, /could not load ownerships/i );
+	assert.equal( managementSection( root ).children[ 2 ].children[ 1 ].children[ 0 ].children[ 0 ].textContent, 'Acme Ltd' );
+	assert.equal( requests.filter( ( url ) => url.includes( '/referencingSubjects' ) ).length, 1 );
+	subjects.org.displayName = 'Renamed Ltd';
+	change();
+	await new Promise( ( resolve ) => setTimeout( resolve, 150 ) );
+	assert.equal( managementSection( root ).children[ 2 ].children[ 1 ].children[ 0 ].children[ 0 ].textContent, 'Renamed Ltd' );
+} );
+
+test( 'reports a Management Link whose manager is not a Person', async () => {
+	const { root } = await setup( {
+		org: named( 'Organization', 'Acme Ltd' ),
+		owner: named( 'Organization', 'Parent Ltd' ),
+		link: management( 'owner', 'org' )
+	}, 'org' );
+	assert.match( managementSection( root ).children[ 1 ].textContent, /could not load managements/i );
+} );
+
+test( 'Person and Organization Schemas no longer define Managements', () => {
+	for ( const schema of [ 'Person', 'Organization' ] ) {
+		const data = JSON.parse( fs.readFileSync( 'KnowledgeBase/Schema/' + schema + '.json', 'utf8' ) );
+		assert.equal( data.propertyDefinitions.Managements, undefined );
+	}
+} );
 
 test( 'creates an Ownership Link from the Person page with the selected Organization', async () => {
 	const writes = [];

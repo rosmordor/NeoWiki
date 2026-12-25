@@ -82,7 +82,18 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 		const base = mw.config.get( 'wgScriptPath' ) + '/rest.php/neowiki/v0/subject/';
 		const collator = new Intl.Collator( undefined, { sensitivity: 'base', numeric: true } );
 		let section = null;
-		let ownershipSection = null;
+		const ownership = {
+			section: null, heading: 'Ownerships', schema: 'OwnershipLink', linkName: 'Ownership Link', actor: 'Owner',
+			actorSchemas: [ 'Person', 'Organization' ], actorGroup: 'Owners', targetGroup: 'Owned organizations',
+			actorLabel: 'owner', targetLabel: 'owned Organization', control: 'ownershipControl',
+			addActor: 'add-owner', addTarget: 'add-owned', details: 'Ownership details', editDetails: 'Edit ownership details'
+		};
+		const management = {
+			section: null, heading: 'Managements', schema: 'ManagementLink', linkName: 'Management Link', actor: 'Manager',
+			actorSchemas: [ 'Person' ], actorGroup: 'Managers', targetGroup: 'Managed organizations',
+			actorLabel: 'manager', targetLabel: 'managed Organization', control: 'managementControl',
+			addActor: 'add-manager', addTarget: 'add-managed', details: 'Management details', editDetails: 'Edit management details'
+		};
 		let generation = 0;
 		let timer;
 
@@ -92,8 +103,12 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 				anchor.after( section );
 			}
 			const ownershipAnchor = section || anchor;
-			if ( ownershipSection !== null && ownershipAnchor.nextElementSibling !== ownershipSection ) {
-				ownershipAnchor.after( ownershipSection );
+			if ( ownership.section !== null && ownershipAnchor.nextElementSibling !== ownership.section ) {
+				ownershipAnchor.after( ownership.section );
+			}
+			const managementAnchor = ownership.section || ownershipAnchor;
+			if ( management.section !== null && managementAnchor.nextElementSibling !== management.section ) {
+				managementAnchor.after( management.section );
 			}
 		}
 
@@ -241,50 +256,50 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 			} );
 		}
 
-		function showOwnerships( ...content ) {
-			if ( ownershipSection === null ) {
-				ownershipSection = document.createElement( 'section' );
+		function showRelations( config, ...content ) {
+			if ( config.section === null ) {
+				config.section = document.createElement( 'section' );
 				const heading = document.createElement( 'h2' );
-				heading.textContent = 'Ownerships';
-				ownershipSection.append( heading );
+				heading.textContent = config.heading;
+				config.section.append( heading );
 				placeSection();
 			}
-			ownershipSection.replaceChildren( ownershipSection.children[ 0 ], ...content );
+			config.section.replaceChildren( config.section.children[ 0 ], ...content );
 		}
 
-		function ownershipRows( entries ) {
-			const rows = { owners: [], owned: [] };
+		function relationRows( entries, config ) {
+			const rows = { actors: [], organizations: [] };
 			for ( const entry of entries ) {
 				const link = entry.subject;
-				if ( !link || link.schema !== 'OwnershipLink' ) {
+				if ( !link || link.schema !== config.schema ) {
 					continue;
 				}
 				if ( !Array.isArray( entry.propertyNames ) ) {
 					throw new Error( 'Invalid referencing Subject' );
 				}
-				if ( !entry.propertyNames.includes( 'Owner' ) && !entry.propertyNames.includes( 'Organization' ) ) {
+				if ( !entry.propertyNames.includes( config.actor ) && !entry.propertyNames.includes( 'Organization' ) ) {
 					continue;
 				}
 				if ( typeof link.id !== 'string' || !link.statements ) {
-					throw new Error( 'Invalid Ownership Link' );
+					throw new Error( 'Invalid ' + config.schema );
 				}
-				const owners = targets( link, 'Owner' );
+				const actors = targets( link, config.actor );
 				const organizations = targets( link, 'Organization' );
-				if ( owners.length !== 1 || organizations.length !== 1 ) {
-					throw new Error( 'Ownership Link must have one Owner and one Organization: ' + link.id );
+				if ( actors.length !== 1 || organizations.length !== 1 ) {
+					throw new Error( config.schema + ' must have one ' + config.actor + ' and one Organization: ' + link.id );
 				}
 				if ( organizations[ 0 ] === subjectId ) {
-					rows.owners.push( { partyId: owners[ 0 ], linkId: link.id } );
+					rows.actors.push( { partyId: actors[ 0 ], linkId: link.id } );
 				}
-				if ( owners[ 0 ] === subjectId ) {
-					rows.owned.push( { partyId: organizations[ 0 ], linkId: link.id } );
+				if ( actors[ 0 ] === subjectId ) {
+					rows.organizations.push( { partyId: organizations[ 0 ], linkId: link.id } );
 				}
 			}
 			return rows;
 		}
 
-		function fetchOwnershipParties( rows ) {
-			const ids = Array.from( new Set( rows.owners.concat( rows.owned ).map( ( row ) => row.partyId ) ) );
+		function fetchRelationParties( rows, config ) {
+			const ids = Array.from( new Set( rows.actors.concat( rows.organizations ).map( ( row ) => row.partyId ) ) );
 			const parties = new Map();
 			let next = 0;
 			function worker() {
@@ -296,7 +311,7 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 					const party = bundle.subjects[ id ];
 					if ( ( party.schema !== 'Person' && party.schema !== 'Organization' ) ||
 						typeof party.displayName !== 'string' ) {
-						throw new Error( 'Invalid ownership party: ' + id );
+						throw new Error( 'Invalid relation party: ' + id );
 					}
 					parties.set( id, {
 						name: party.displayNameIsGenerated ? '(' + id + ')' : party.displayName,
@@ -307,14 +322,17 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 			}
 			return Promise.all( Array.from( { length: Math.min( 6, ids.length ) }, worker ) )
 				.then( function () {
-					if ( rows.owned.some( ( row ) => parties.get( row.partyId ).schema !== 'Organization' ) ) {
-						throw new Error( 'Owned Subject is not an Organization' );
+					if ( rows.organizations.some( ( row ) => parties.get( row.partyId ).schema !== 'Organization' ) ) {
+						throw new Error( 'Related Subject is not an Organization' );
+					}
+					if ( rows.actors.some( ( row ) => !config.actorSchemas.includes( parties.get( row.partyId ).schema ) ) ) {
+						throw new Error( 'Invalid ' + config.actor + ' Schema' );
 					}
 					return parties;
 				} );
 		}
 
-		function ownershipCreator( kind, subjectSchema, close ) {
+		function relationCreator( kind, subjectSchema, config, close ) {
 			const form = document.createElement( 'div' );
 			const typeLabel = document.createElement( 'label' );
 			const type = document.createElement( 'select' );
@@ -330,35 +348,35 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 			let searching = false;
 			let saving = false;
 
-			typeLabel.textContent = 'Owner type: ';
-			for ( const name of [ 'Person', 'Organization' ] ) {
+			typeLabel.textContent = config.actor + ' type: ';
+			for ( const name of kind === 'actor' ? config.actorSchemas : [ 'Organization' ] ) {
 				const option = document.createElement( 'option' );
 				option.value = name;
 				option.textContent = name;
 				type.append( option );
 			}
-			type.value = kind === 'owner' ? 'Person' : 'Organization';
-			type.dataset.ownershipControl = 'owner-type';
+			type.value = kind === 'actor' ? 'Person' : 'Organization';
+			type.dataset[ config.control ] = 'owner-type';
 			typeLabel.append( type );
-			typeLabel.hidden = kind !== 'owner';
-			searchLabel.textContent = kind === 'owner' ? 'Find owner: ' : 'Find Organization: ';
+			typeLabel.hidden = kind !== 'actor' || config.actorSchemas.length === 1;
+			searchLabel.textContent = kind === 'actor' ? 'Find ' + config.actorLabel + ': ' : 'Find Organization: ';
 			query.type = 'search';
 			searchLabel.append( query );
 			search.type = 'button';
 			search.textContent = 'Search';
-			search.dataset.ownershipControl = 'search';
+			search.dataset[ config.control ] = 'search';
 			resultsLabel.textContent = 'Select a Subject: ';
-			results.dataset.ownershipControl = 'results';
+			results.dataset[ config.control ] = 'results';
 			resultsLabel.append( results );
 			save.type = 'button';
-			save.textContent = 'Create Ownership Link';
-			save.dataset.ownershipControl = 'save';
+			save.textContent = 'Create ' + config.linkName;
+			save.dataset[ config.control ] = 'save';
 			save.disabled = true;
 			cancel.type = 'button';
 			cancel.textContent = 'Cancel';
-			cancel.dataset.ownershipControl = 'cancel';
+			cancel.dataset[ config.control ] = 'cancel';
 			cancel.addEventListener( 'click', close );
-			status.dataset.ownershipControl = 'status';
+			status.dataset[ config.control ] = 'status';
 			status.setAttribute( 'role', 'status' );
 			form.append( typeLabel, searchLabel, search, resultsLabel, save, cancel, status );
 
@@ -435,15 +453,15 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 					return Promise.resolve();
 				}
 				const selected = results.value;
-				const owner = kind === 'owner' ? selected : subjectId;
-				const organization = kind === 'owner' ? subjectId : selected;
+				const actor = kind === 'actor' ? selected : subjectId;
+				const organization = kind === 'actor' ? subjectId : selected;
 				const payload = {
-					schema: 'OwnershipLink',
+					schema: config.schema,
 					statements: {
-						Owner: { propertyType: 'relation', value: [ { target: owner } ] },
 						Organization: { propertyType: 'relation', value: [ { target: organization } ] }
 					}
 				};
+				payload.statements[ config.actor ] = { propertyType: 'relation', value: [ { target: actor } ] };
 				saving = true;
 				save.disabled = true;
 				search.disabled = true;
@@ -451,7 +469,7 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 				query.disabled = true;
 				results.disabled = true;
 				cancel.disabled = true;
-				status.textContent = 'Creating Ownership Link...';
+				status.textContent = 'Creating ' + config.linkName + '...';
 				function send() {
 					return fetch( mw.config.get( 'wgScriptPath' ) + '/rest.php/neowiki/v0/subjects', {
 						method: 'POST',
@@ -486,18 +504,18 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 						} );
 					} )
 					.then( function ( id ) {
-						return loadOwnerships( { schema: subjectSchema }, generation ).then( function () {
-							const confirmation = message( 'Ownership Link created. ' );
+						return loadRelations( { schema: subjectSchema }, generation, config ).then( function () {
+							const confirmation = message( config.linkName + ' created. ' );
 							const details = document.createElement( 'a' );
 							details.href = mw.util.getUrl( 'Special:Subject/' + id );
-							details.textContent = 'Edit ownership details';
+							details.textContent = config.editDetails;
 							confirmation.append( details );
-							ownershipSection.append( confirmation );
+							config.section.append( confirmation );
 						} );
 					} )
 					.catch( function ( error ) {
-						console.error( 'Could not create Ownership Link:', error );
-						status.textContent = 'Could not confirm Ownership Link creation: ' + error.message +
+						console.error( 'Could not create ' + config.schema + ':', error );
+						status.textContent = 'Could not confirm ' + config.linkName + ' creation: ' + error.message +
 							'. Check existing links before retrying.';
 					} )
 					.finally( function () {
@@ -513,7 +531,7 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 			return form;
 		}
 
-		function ownershipGroup( headingText, rows, parties, kind, subjectSchema ) {
+		function relationGroup( headingText, rows, parties, kind, subjectSchema, config ) {
 			const group = document.createElement( 'div' );
 			const heading = document.createElement( 'h3' );
 			heading.textContent = headingText;
@@ -533,7 +551,7 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 					separator.textContent = ' — ';
 					const details = document.createElement( 'a' );
 					details.href = mw.util.getUrl( 'Special:Subject/' + row.linkId );
-					details.textContent = 'Ownership details';
+					details.textContent = config.details;
 					item.append( party, separator, details );
 					list.append( item );
 				} );
@@ -541,11 +559,11 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 			}
 			const add = document.createElement( 'button' );
 			add.type = 'button';
-			add.textContent = kind === 'owner' ? 'Add owner' : 'Add owned Organization';
-			add.dataset.ownershipControl = kind === 'owner' ? 'add-owner' : 'add-owned';
+			add.textContent = 'Add ' + ( kind === 'actor' ? config.actorLabel : config.targetLabel );
+			add.dataset[ config.control ] = kind === 'actor' ? config.addActor : config.addTarget;
 			add.addEventListener( 'click', function () {
 				add.disabled = true;
-				const form = ownershipCreator( kind, subjectSchema, function () {
+				const form = relationCreator( kind, subjectSchema, config, function () {
 					group.removeChild( form );
 					add.disabled = false;
 				} );
@@ -555,7 +573,7 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 			return group;
 		}
 
-		function loadOwnerships( subject, version ) {
+		function fetchReferences() {
 			return fetch( base + encodeURIComponent( subjectId ) + '/referencingSubjects?limit=50' )
 				.then( function ( response ) {
 					if ( !response.ok ) {
@@ -567,8 +585,15 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 					if ( !Array.isArray( result.referencingSubjects ) ) {
 						throw new Error( 'Invalid referencing Subjects response' );
 					}
-					const rows = ownershipRows( result.referencingSubjects );
-					return fetchOwnershipParties( rows ).then( ( parties ) => ( { rows, parties } ) );
+					return result.referencingSubjects;
+				} );
+		}
+
+		function loadRelations( subject, version, config, references ) {
+			return ( references || fetchReferences() )
+				.then( function ( entries ) {
+					const rows = relationRows( entries, config );
+					return fetchRelationParties( rows, config ).then( ( parties ) => ( { rows, parties } ) );
 				} )
 				.then( function ( result ) {
 					if ( version !== generation ) {
@@ -576,15 +601,17 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 					}
 					const content = [ message( 'Up to 50 referencing Subjects are checked; results may be incomplete.' ) ];
 					if ( subject.schema === 'Organization' ) {
-						content.push( ownershipGroup( 'Owners', result.rows.owners, result.parties, 'owner', subject.schema ) );
+						content.push( relationGroup( config.actorGroup, result.rows.actors, result.parties, 'actor', subject.schema, config ) );
 					}
-					content.push( ownershipGroup( 'Owned organizations', result.rows.owned, result.parties, 'owned', subject.schema ) );
-					showOwnerships( ...content );
+					if ( subject.schema === 'Person' || config.actorSchemas.includes( 'Organization' ) ) {
+						content.push( relationGroup( config.targetGroup, result.rows.organizations, result.parties, 'organization', subject.schema, config ) );
+					}
+					showRelations( config, ...content );
 				} )
 				.catch( function ( error ) {
-					console.error( 'Could not load ownerships:', error );
+					console.error( 'Could not load ' + config.heading.toLowerCase() + ':', error );
 					if ( version === generation ) {
-						showOwnerships( message( 'Could not load ownerships. Reload the page to try again.' ) );
+						showRelations( config, message( 'Could not load ' + config.heading.toLowerCase() + '. Reload the page to try again.' ) );
 					}
 				} );
 		}
@@ -596,10 +623,19 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 					observer.disconnect();
 					return;
 				}
-				if ( ownershipSection === null && version === generation ) {
-					showOwnerships( message( 'Loading ownerships...' ) );
+				if ( version === generation ) {
+					if ( ownership.section === null ) {
+						showRelations( ownership, message( 'Loading ownerships...' ) );
+					}
+					if ( management.section === null ) {
+						showRelations( management, message( 'Loading managements...' ) );
+					}
 				}
-				const reads = [ loadOwnerships( subject, version ) ];
+				const references = fetchReferences();
+				const reads = [
+					loadRelations( subject, version, ownership, references ),
+					loadRelations( subject, version, management, references )
+				];
 				if ( subject.schema === 'Organization' ) {
 					if ( section === null && version === generation ) {
 						show( message( 'Loading employees...' ) );
@@ -610,7 +646,8 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 			} ).catch( function ( error ) {
 				console.error( 'Could not load Subject:', error );
 				if ( version === generation ) {
-					showOwnerships( message( 'Could not load ownerships. Reload the page to try again.' ) );
+					showRelations( ownership, message( 'Could not load ownerships. Reload the page to try again.' ) );
+					showRelations( management, message( 'Could not load managements. Reload the page to try again.' ) );
 				}
 			} );
 		}
@@ -619,14 +656,16 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 			placeSection();
 			if ( records.every( function ( record ) {
 				if ( ( section !== null && section.contains( record.target ) ) ||
-					( ownershipSection !== null && ownershipSection.contains( record.target ) ) ) {
+					( ownership.section !== null && ownership.section.contains( record.target ) ) ||
+					( management.section !== null && management.section.contains( record.target ) ) ) {
 					return true;
 				}
 				if ( record.type !== 'childList' ) {
 					return false;
 				}
 				const nodes = Array.from( record.addedNodes ).concat( Array.from( record.removedNodes ) );
-				return nodes.length > 0 && nodes.every( ( node ) => node === section || node === ownershipSection );
+				return nodes.length > 0 && nodes.every( ( node ) =>
+					node === section || node === ownership.section || node === management.section );
 			} ) ) {
 				return;
 			}

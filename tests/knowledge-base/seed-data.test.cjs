@@ -80,8 +80,6 @@ test( 'Acme and John Doe share a valid Employment Link', () => {
 	assert.equal( employment.statements.Employer.value[ 0 ].target, organizationPage.mainSubject );
 	assert.equal( person.statements.Employments.value[ 0 ].target, employmentPage.mainSubject );
 	assert.equal( organization.statements.Employments.value[ 0 ].target, employmentPage.mainSubject );
-	const definitions = read( 'Schema', 'Organization.json' ).propertyDefinitions;
-	assert.equal( definitions.Managements.required, undefined );
 } );
 
 test( 'deployment waits for QLever before writing the seed', () => {

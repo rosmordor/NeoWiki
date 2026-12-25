@@ -180,11 +180,14 @@ test( 'does not reload when either generated section changes', async () => {
 	const section = root.subjectList.nextElementSibling;
 	const ownerships = section.nextElementSibling;
 	assert.equal( ownerships.children[ 0 ].textContent, 'Ownerships' );
+	const managements = ownerships.nextElementSibling;
+	assert.equal( managements.children[ 0 ].textContent, 'Managements' );
 	const count = requests.length;
 	change( [
 		{ type: 'childList', target: section, addedNodes: [ element( 'p' ) ], removedNodes: [] },
 		{ type: 'childList', target: ownerships, addedNodes: [ element( 'p' ) ], removedNodes: [] },
-		{ type: 'childList', target: root, addedNodes: [ section, ownerships ], removedNodes: [] }
+		{ type: 'childList', target: managements, addedNodes: [ element( 'p' ) ], removedNodes: [] },
+		{ type: 'childList', target: root, addedNodes: [ section, ownerships, managements ], removedNodes: [] }
 	] );
 	await new Promise( ( resolve ) => setTimeout( resolve, 150 ) );
 	assert.equal( requests.length, count );
