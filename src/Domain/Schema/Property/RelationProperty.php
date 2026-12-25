@@ -30,7 +30,8 @@ class RelationProperty extends PropertyDefinition {
 	public function __construct(
 		PropertyCore $core,
 		private readonly array $targetSchemas,
-		private readonly bool $multiple
+		private readonly bool $multiple,
+		private readonly bool $uniqueItems = false
 
 	) {
 		if ( $targetSchemas === [] ) {
@@ -68,6 +69,10 @@ class RelationProperty extends PropertyDefinition {
 		return $this->multiple;
 	}
 
+	public function enforcesUniqueValues(): bool {
+		return $this->uniqueItems;
+	}
+
 	/**
 	 * @throws InvalidArgumentException When the target Schemas are not a non-empty list of Schema references.
 	 */
@@ -82,6 +87,7 @@ class RelationProperty extends PropertyDefinition {
 			core: $core,
 			targetSchemas: self::withoutRepeats( array_map( $schemaReferenceParser->fromJson( ... ), $targetSchemas ) ),
 			multiple: $property['multiple'] ?? false,
+			uniqueItems: $property['uniqueItems'] ?? false,
 		);
 	}
 
@@ -121,7 +127,7 @@ class RelationProperty extends PropertyDefinition {
 				$this->targetSchemas
 			),
 			'multiple' => $this->multiple,
-		];
+		] + ( $this->uniqueItems ? [ 'uniqueItems' => true ] : [] );
 	}
 
 	public function toJsonSchema(): array {

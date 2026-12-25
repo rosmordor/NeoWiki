@@ -322,14 +322,14 @@ those are set. Beyond that core, the fields depend on `type`:
 | `dateTime` | — | `minimum`, `maximum` |
 | `edtf` | — | `showAs` (absent means `"words"`) |
 | `select` | `multiple`, `options` (1-indexed list of `{ id, label }` entries) | — |
-| `relation` | `multiple`, `targetSchemas` (1-indexed list, each entry like a Subject's [`schema`](#subject-table-format)) | — |
+| `relation` | `multiple`, `targetSchemas` (1-indexed list, each entry like a Subject's [`schema`](#subject-table-format)) | `uniqueItems` (when true) |
 | `boolean` | — | — |
 
 Optional fields are **omitted entirely** when unset, so check with `if prop.description then …`.
 `required` is always present, and `multiple`/`uniqueItems`/`uniqueLanguages` are present for the types the table
 marks under **Always present**; where present, these boolean flags are emitted even when `false`,
 so read them directly rather than testing truthiness. A flag the table does not list for a type is
-absent (`nil`), not `false`.
+absent (`nil`), not `false`; an unset optional flag is absent too.
 
 #### Errors
 

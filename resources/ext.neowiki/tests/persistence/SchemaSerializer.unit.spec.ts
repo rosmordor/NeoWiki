@@ -186,6 +186,22 @@ describe( 'SchemaSerializer', () => {
 	} );
 
 	describe( 'Constraint severity round-trip', () => {
+		it( 'preserves the error-annotated uniqueness constraint on a relation', () => {
+			const schema = new SchemaDeserializer().deserialize( 'Person', {
+				propertyDefinitions: {
+					Phones: {
+						type: 'relation',
+						targetSchemas: [ 'PhoneNumber' ],
+						multiple: true,
+						uniqueItems: { severity: 'error' },
+					},
+				},
+			} );
+
+			expect( JSON.parse( serializer.serializeSchema( schema ) ).propertyDefinitions.Phones.uniqueItems )
+				.toEqual( { severity: 'error' } );
+		} );
+
 		it( 'round-trips error-annotated Constraints back to the object form', () => {
 			const json = {
 				description: 'Schema with annotated Constraints',

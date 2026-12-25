@@ -152,6 +152,22 @@ JSON
 		);
 	}
 
+	public function testUniqueItemsWithSeverityIsPreserved(): void {
+		$this->assertSerializationDoesNotChange(
+			<<<JSON
+{
+	"type": "relation",
+	"description": "",
+	"required": false,
+	"default": null,
+	"targetSchemas": [ "schema" ],
+	"multiple": true,
+	"uniqueItems": { "severity": "error" }
+}
+JSON
+		);
+	}
+
 	public function testSingleTargetSchemaIsReadAsTargetSchemas(): void {
 		$this->assertJsonStringEqualsJsonString(
 			<<<JSON

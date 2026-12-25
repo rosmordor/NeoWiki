@@ -102,7 +102,8 @@ any path, query and fragment without spaces, ASCII control characters, `<`, `>`,
 
 ### `unique`
 
-On `text` and `url` properties with `uniqueItems` enabled: the value contains duplicate parts.
+On `text` and `url` properties with `uniqueItems` enabled: the value contains duplicate parts. On `relation`
+properties: two Relations target the same Subject, regardless of their Relation IDs.
 
 `args`: `[]`. `severity`: set by the `uniqueItems` Constraint (default `warning`).
 

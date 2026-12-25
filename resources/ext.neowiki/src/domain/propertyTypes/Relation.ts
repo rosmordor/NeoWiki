@@ -13,6 +13,7 @@ export interface RelationProperty extends PropertyDefinition {
 	 */
 	readonly targetSchemas: readonly SchemaReference[];
 	readonly multiple?: boolean;
+	readonly uniqueItems?: boolean;
 
 }
 
@@ -84,11 +85,15 @@ export class RelationType extends BasePropertyType<RelationProperty, RelationVal
 			...base,
 			targetSchemas: json.targetSchemas ?? singleTargetSchema( json ),
 			multiple: json.multiple ?? false,
+			uniqueItems: json.uniqueItems,
 		} as RelationProperty;
 	}
 
 	public getActiveConstraints( property: RelationProperty ): string[] {
-		return activeConstraintsAmong( { multiple: property.multiple !== true } );
+		return activeConstraintsAmong( {
+			multiple: property.multiple !== true,
+			uniqueItems: property.uniqueItems === true,
+		} );
 	}
 
 }
@@ -113,5 +118,6 @@ export function newRelationProperty( attributes: RelationPropertyAttributes = {}
 		default: attributes.default,
 		targetSchemas: attributes.targetSchemas ?? [ 'MyTargetSchema' ],
 		multiple: attributes.multiple ?? false,
+		uniqueItems: attributes.uniqueItems,
 	};
 }

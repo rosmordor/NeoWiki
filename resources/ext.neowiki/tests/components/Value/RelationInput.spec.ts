@@ -632,6 +632,17 @@ describe( 'RelationInput', () => {
 			);
 		} );
 
+		it( 'displays the uniqueness error for a multiple relation', () => {
+			const wrapper = newWrapper( {
+				property: newRelationProperty( { name: 'Phones', multiple: true } ),
+				serverViolations: [
+					{ propertyName: 'Phones', code: 'unique', args: [], severity: 'error', valuePartIndex: null },
+				],
+			} );
+
+			expect( wrapper.text() ).toContain( 'neowiki-field-unique' );
+		} );
+
 		it( 'shows a warning violation with the warning status on a single relation', () => {
 			const wrapper = newWrapper( {
 				property: newRelationProperty( { name: 'Owner', targetSchemas: [ 'Company' ] } ),

@@ -229,6 +229,7 @@ References to other Subjects.
 |-------|------|----------|---------|-------------|
 | `targetSchemas` | array | Yes | - | One or more distinct [references](#schema-references) to the Schemas a target Subject may follow |
 | `multiple` | boolean or object | No | `false` | Allow multiple relations |
+| `uniqueItems` | boolean or object | No | `false` | Reject repeated target Subject IDs within this Statement |
 
 ```json
 {

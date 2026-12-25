@@ -10,6 +10,15 @@
 			@update:model-value="updateMultiple"
 		/>
 
+		<ConstraintCheckbox
+			v-if="property.multiple"
+			class="relation-attributes__unique-items"
+			constraint="uniqueItems"
+			:label="$i18n( 'neowiki-property-editor-unique-items' ).text()"
+			:model-value="property.uniqueItems ?? false"
+			@update:model-value="updateUniqueItems"
+		/>
+
 		<CdxField
 			:status="targetSchemasError === null ? 'default' : 'error'"
 			:messages="targetSchemasError === null ? {} : { error: targetSchemasError }"
@@ -77,5 +86,9 @@ async function createTargetSchema( schemaName: string, subjectsAreDependent: boo
 
 const updateMultiple = ( value: boolean ): void => {
 	emit( 'update:property', { multiple: value } );
+};
+
+const updateUniqueItems = ( value: boolean ): void => {
+	emit( 'update:property', { uniqueItems: value } );
 };
 </script>

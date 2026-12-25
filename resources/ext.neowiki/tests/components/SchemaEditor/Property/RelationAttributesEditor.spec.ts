@@ -102,6 +102,15 @@ describe( 'RelationAttributesEditor', () => {
 	} );
 
 	describe( 'emitting updates', () => {
+		it( 'offers uniqueness for multiple Relations and emits its changes', async () => {
+			const wrapper = newWrapper( { property: relationProperty( { multiple: true } ) } );
+			const uniqueness = wrapper.find( '.relation-attributes__unique-items input[type="checkbox"]' );
+
+			expect( uniqueness.exists() ).toBe( true );
+			await uniqueness.setValue( true );
+			expect( wrapper.emitted( 'update:property' ) ).toContainEqual( [ { uniqueItems: true } ] );
+		} );
+
 		it( 'emits the target schemas the field reports', async () => {
 			const wrapper = newWrapper();
 

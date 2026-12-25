@@ -63,6 +63,18 @@ class RelationType implements PropertyType {
 			);
 		}
 
+		if ( $definition->enforcesUniqueValues() ) {
+			$targets = array_map( static fn ( $relation ) => $relation->targetId->text, $relations );
+
+			if ( count( array_unique( $targets ) ) !== count( $targets ) ) {
+				$violations[] = new Violation(
+					propertyName: null,
+					code: 'unique',
+					severity: $definition->severityOf( 'uniqueItems' ),
+				);
+			}
+		}
+
 		return $violations;
 	}
 

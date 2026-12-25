@@ -106,7 +106,7 @@ const { mayEditSubjects } = useControlledSubjectRight();
 const internalValue = ref<RelationValue | undefined>( undefined );
 const singleHasUnmatchedText = ref( false );
 
-const { firstMessages, emitClears } = useServerViolations(
+const { relevant, firstMessages, emitClears } = useServerViolations(
 	toRef( props, 'property' ),
 	toRef( props, 'serverViolations' ),
 	emit
@@ -121,7 +121,7 @@ const displayedFieldMessages = computed( (): ValidationMessages => {
 } );
 
 const fieldStatus = computed( (): 'default' | 'error' | 'warning' => {
-	if ( props.property.multiple || singleHasUnmatchedText.value ) {
+	if ( singleHasUnmatchedText.value || ( props.property.multiple && !relevant().some( ( violation ) => violation.code === 'unique' ) ) ) {
 		return 'default';
 	}
 	return violationStatus( displayedFieldMessages.value );

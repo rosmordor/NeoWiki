@@ -38,7 +38,10 @@
       "targetSchemas": [
         "PhoneNumber"
       ],
-      "multiple": true
+      "multiple": true,
+      "uniqueItems": {
+        "severity": "error"
+      }
     },
     "Emails": {
       "type": "text",
