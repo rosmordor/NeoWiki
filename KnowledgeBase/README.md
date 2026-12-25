@@ -31,6 +31,11 @@ Subject's details and before the reference sections. The original Statement rema
 includes every linked Employment, regardless of dates. People without a last name appear under `#`.
 It is not shown on historical revisions.
 
+Person and Organization pages show Ownerships from incoming `OwnershipLink` Relations, with links to
+the other party and the Ownership Link. Organization pages separate Owners from owned Organizations.
+The existing `Ownerships` Statement is unchanged. Up to 50 referencing Subjects are checked, so the
+section may be incomplete; it is not shown on historical revisions.
+
 Run `make knowledge-base` to start the Docker stack and seed an uninitialized wiki. The first run on
 an existing demo wiki replaces the Main Page and matching Schemas and seed Subjects, and deletes
 pages in the bundled demo set that were originally created by the NeoWiki demo importer, including

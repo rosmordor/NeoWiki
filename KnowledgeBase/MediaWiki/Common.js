@@ -78,20 +78,22 @@ mw.loader.using( 'mediawiki.util' ).then( function () {
 			return;
 		}
 		root.dataset.employeesLoaded = '1';
-		const organizationId = root.dataset.mwNeowikiSubjectId;
+		const subjectId = root.dataset.mwNeowikiSubjectId;
 		const base = mw.config.get( 'wgScriptPath' ) + '/rest.php/neowiki/v0/subject/';
 		const collator = new Intl.Collator( undefined, { sensitivity: 'base', numeric: true } );
 		let section = null;
+		let ownershipSection = null;
 		let generation = 0;
 		let timer;
 
 		function placeSection() {
-			if ( section === null ) {
-				return;
-			}
 			const anchor = root.querySelector( '.ext-neowiki-subject-page__subject' ) || root;
-			if ( anchor.nextElementSibling !== section ) {
+			if ( section !== null && anchor.nextElementSibling !== section ) {
 				anchor.after( section );
+			}
+			const ownershipAnchor = section || anchor;
+			if ( ownershipSection !== null && ownershipAnchor.nextElementSibling !== ownershipSection ) {
+				ownershipAnchor.after( ownershipSection );
 			}
 		}
 
@@ -211,21 +213,13 @@ mw.loader.using( 'mediawiki.util' ).then( function () {
 			return content;
 		}
 
-		function load( version ) {
-			return fetchSubject( organizationId, true ).then( function ( bundle ) {
-				const organization = bundle.subjects[ organizationId ];
-				if ( organization.schema !== 'Organization' ) {
-					observer.disconnect();
-					return;
-				}
-				if ( section === null && version === generation ) {
-					show( message( 'Loading employees...' ) );
-				}
+		function loadEmployees( organization, bundle, version ) {
+			return Promise.resolve().then( function () {
 				const employeeIds = new Set();
 				for ( const id of targets( organization, 'Employments' ) ) {
 					const employment = bundle.subjects[ id ];
 					if ( !employment || employment.schema !== 'EmploymentLink' ||
-						!targets( employment, 'Employer' ).includes( organizationId ) ) {
+						!targets( employment, 'Employer' ).includes( subjectId ) ) {
 						throw new Error( 'Invalid or missing Employment Link: ' + id );
 					}
 					const employees = targets( employment, 'Employee' );
@@ -234,11 +228,11 @@ mw.loader.using( 'mediawiki.util' ).then( function () {
 					}
 					employeeIds.add( employees[ 0 ] );
 				}
-				return fetchPeople( Array.from( employeeIds ) ).then( function ( people ) {
-					if ( version === generation ) {
-						show( people.length ? renderPeople( people ) : message( 'No employees listed.' ) );
-					}
-				} );
+				return fetchPeople( Array.from( employeeIds ) );
+			} ).then( function ( people ) {
+				if ( version === generation ) {
+					show( people.length ? renderPeople( people ) : message( 'No employees listed.' ) );
+				}
 			} ).catch( function ( error ) {
 				console.error( 'Could not load employees:', error );
 				if ( version === generation ) {
@@ -247,17 +241,180 @@ mw.loader.using( 'mediawiki.util' ).then( function () {
 			} );
 		}
 
+		function showOwnerships( ...content ) {
+			if ( ownershipSection === null ) {
+				ownershipSection = document.createElement( 'section' );
+				const heading = document.createElement( 'h2' );
+				heading.textContent = 'Ownerships';
+				ownershipSection.append( heading );
+				placeSection();
+			}
+			ownershipSection.replaceChildren( ownershipSection.children[ 0 ], ...content );
+		}
+
+		function ownershipRows( entries ) {
+			const rows = { owners: [], owned: [] };
+			for ( const entry of entries ) {
+				const link = entry.subject;
+				if ( !link || link.schema !== 'OwnershipLink' ) {
+					continue;
+				}
+				if ( !Array.isArray( entry.propertyNames ) ) {
+					throw new Error( 'Invalid referencing Subject' );
+				}
+				if ( !entry.propertyNames.includes( 'Owner' ) && !entry.propertyNames.includes( 'Organization' ) ) {
+					continue;
+				}
+				if ( typeof link.id !== 'string' || !link.statements ) {
+					throw new Error( 'Invalid Ownership Link' );
+				}
+				const owners = targets( link, 'Owner' );
+				const organizations = targets( link, 'Organization' );
+				if ( owners.length !== 1 || organizations.length !== 1 ) {
+					throw new Error( 'Ownership Link must have one Owner and one Organization: ' + link.id );
+				}
+				if ( organizations[ 0 ] === subjectId ) {
+					rows.owners.push( { partyId: owners[ 0 ], linkId: link.id } );
+				}
+				if ( owners[ 0 ] === subjectId ) {
+					rows.owned.push( { partyId: organizations[ 0 ], linkId: link.id } );
+				}
+			}
+			return rows;
+		}
+
+		function fetchOwnershipParties( rows ) {
+			const ids = Array.from( new Set( rows.owners.concat( rows.owned ).map( ( row ) => row.partyId ) ) );
+			const parties = new Map();
+			let next = 0;
+			function worker() {
+				if ( next >= ids.length ) {
+					return Promise.resolve();
+				}
+				const id = ids[ next++ ];
+				return fetchSubject( id, false ).then( function ( bundle ) {
+					const party = bundle.subjects[ id ];
+					if ( ( party.schema !== 'Person' && party.schema !== 'Organization' ) ||
+						typeof party.displayName !== 'string' ) {
+						throw new Error( 'Invalid ownership party: ' + id );
+					}
+					parties.set( id, {
+						name: party.displayNameIsGenerated ? '(' + id + ')' : party.displayName,
+						schema: party.schema
+					} );
+					return worker();
+				} );
+			}
+			return Promise.all( Array.from( { length: Math.min( 6, ids.length ) }, worker ) )
+				.then( function () {
+					if ( rows.owned.some( ( row ) => parties.get( row.partyId ).schema !== 'Organization' ) ) {
+						throw new Error( 'Owned Subject is not an Organization' );
+					}
+					return parties;
+				} );
+		}
+
+		function ownershipGroup( headingText, rows, parties ) {
+			const group = document.createElement( 'div' );
+			const heading = document.createElement( 'h3' );
+			heading.textContent = headingText;
+			group.append( heading );
+			if ( rows.length === 0 ) {
+				group.append( message( 'None found among the checked references.' ) );
+				return group;
+			}
+			const list = document.createElement( 'ul' );
+			rows.sort( ( first, second ) => collator.compare( parties.get( first.partyId ).name, parties.get( second.partyId ).name ) ||
+				collator.compare( first.linkId, second.linkId ) );
+			rows.forEach( function ( row ) {
+				const item = document.createElement( 'li' );
+				const party = document.createElement( 'a' );
+				party.href = mw.util.getUrl( 'Special:Subject/' + row.partyId );
+				party.textContent = parties.get( row.partyId ).name;
+				const separator = document.createElement( 'span' );
+				separator.textContent = ' — ';
+				const details = document.createElement( 'a' );
+				details.href = mw.util.getUrl( 'Special:Subject/' + row.linkId );
+				details.textContent = 'Ownership details';
+				item.append( party, separator, details );
+				list.append( item );
+			} );
+			group.append( list );
+			return group;
+		}
+
+		function loadOwnerships( subject, version ) {
+			return fetch( base + encodeURIComponent( subjectId ) + '/referencingSubjects?limit=50' )
+				.then( function ( response ) {
+					if ( !response.ok ) {
+						throw new Error( 'HTTP ' + response.status + ' loading referencing Subjects' );
+					}
+					return response.json();
+				} )
+				.then( function ( result ) {
+					if ( !Array.isArray( result.referencingSubjects ) ) {
+						throw new Error( 'Invalid referencing Subjects response' );
+					}
+					const rows = ownershipRows( result.referencingSubjects );
+					return fetchOwnershipParties( rows ).then( ( parties ) => ( { rows, parties } ) );
+				} )
+				.then( function ( result ) {
+					if ( version !== generation ) {
+						return;
+					}
+					const content = [ message( 'Up to 50 referencing Subjects are checked; results may be incomplete.' ) ];
+					if ( subject.schema === 'Organization' ) {
+						content.push( ownershipGroup( 'Owners', result.rows.owners, result.parties ) );
+					}
+					content.push( ownershipGroup( 'Owned organizations', result.rows.owned, result.parties ) );
+					showOwnerships( ...content );
+				} )
+				.catch( function ( error ) {
+					console.error( 'Could not load ownerships:', error );
+					if ( version === generation ) {
+						showOwnerships( message( 'Could not load ownerships. Reload the page to try again.' ) );
+					}
+				} );
+		}
+
+		function load( version ) {
+			return fetchSubject( subjectId, true ).then( function ( bundle ) {
+				const subject = bundle.subjects[ subjectId ];
+				if ( subject.schema !== 'Organization' && subject.schema !== 'Person' ) {
+					observer.disconnect();
+					return;
+				}
+				if ( ownershipSection === null && version === generation ) {
+					showOwnerships( message( 'Loading ownerships...' ) );
+				}
+				const reads = [ loadOwnerships( subject, version ) ];
+				if ( subject.schema === 'Organization' ) {
+					if ( section === null && version === generation ) {
+						show( message( 'Loading employees...' ) );
+					}
+					reads.push( loadEmployees( subject, bundle, version ) );
+				}
+				return Promise.all( reads );
+			} ).catch( function ( error ) {
+				console.error( 'Could not load Subject:', error );
+				if ( version === generation ) {
+					showOwnerships( message( 'Could not load ownerships. Reload the page to try again.' ) );
+				}
+			} );
+		}
+
 		const observer = new MutationObserver( function ( records ) {
 			placeSection();
-			if ( section !== null && records.every( function ( record ) {
-				if ( section.contains( record.target ) ) {
+			if ( records.every( function ( record ) {
+				if ( ( section !== null && section.contains( record.target ) ) ||
+					( ownershipSection !== null && ownershipSection.contains( record.target ) ) ) {
 					return true;
 				}
 				if ( record.type !== 'childList' ) {
 					return false;
 				}
 				const nodes = Array.from( record.addedNodes ).concat( Array.from( record.removedNodes ) );
-				return nodes.length > 0 && nodes.every( ( node ) => node === section );
+				return nodes.length > 0 && nodes.every( ( node ) => node === section || node === ownershipSection );
 			} ) ) {
 				return;
 			}

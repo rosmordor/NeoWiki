@@ -57,6 +57,9 @@ async function setup( subjects, id = 'org' ) {
 		},
 		fetch: async ( url ) => {
 			requests.push( url );
+			if ( url.includes( '/referencingSubjects' ) ) {
+				return { ok: true, json: async () => ( { referencingSubjects: [], truncated: false } ) };
+			}
 			const match = url.match( /\/subject\/([^?]+)/ );
 			const subjectId = decodeURIComponent( match[ 1 ] );
 			if ( !subjects[ subjectId ] ) {
@@ -147,7 +150,7 @@ test( 'keeps unknown and non-letter initial groups together', async () => {
 
 test( 'does not add an employee section to other Subjects', async () => {
 	const { root } = await setup( { org: person( 'John Doe', 'John', 'Doe' ) } );
-	assert.equal( root.subjectList.nextElementSibling, undefined );
+	assert.equal( root.subjectList.nextElementSibling.children[ 0 ].textContent, 'Ownerships' );
 } );
 
 test( 'reports unavailable employment links rather than showing an incomplete list', async () => {
@@ -172,13 +175,16 @@ test( 'refreshes the list after the Subject view changes', async () => {
 	assert.equal( root.subjectList.nextElementSibling.children[ 1 ].children[ 0 ].children[ 0 ].textContent, 'D' );
 } );
 
-test( 'does not reload when the employee section itself changes', async () => {
+test( 'does not reload when either generated section changes', async () => {
 	const { root, requests, change } = await setup( { org: { schema: 'Organization', statements: {} } } );
 	const section = root.subjectList.nextElementSibling;
+	const ownerships = section.nextElementSibling;
+	assert.equal( ownerships.children[ 0 ].textContent, 'Ownerships' );
 	const count = requests.length;
 	change( [
 		{ type: 'childList', target: section, addedNodes: [ element( 'p' ) ], removedNodes: [] },
-		{ type: 'childList', target: root, addedNodes: [ section ], removedNodes: [] }
+		{ type: 'childList', target: ownerships, addedNodes: [ element( 'p' ) ], removedNodes: [] },
+		{ type: 'childList', target: root, addedNodes: [ section, ownerships ], removedNodes: [] }
 	] );
 	await new Promise( ( resolve ) => setTimeout( resolve, 150 ) );
 	assert.equal( requests.length, count );
