@@ -27,6 +27,9 @@ class DateFormatFrontendConfigTest extends MediaWikiIntegrationTestCase {
 	];
 
 	public function testTheDateFormatTheReaderChoseReachesTheFrontend(): void {
+		$hiddenPrefs = $this->getServiceContainer()->getMainConfig()->get( MainConfigNames::HiddenPrefs );
+		$this->overrideConfigValue( MainConfigNames::HiddenPrefs, array_values( array_diff( $hiddenPrefs, [ 'date' ] ) ) );
+
 		$reader = $this->getMutableTestUser()->getUser();
 		$this->getServiceContainer()->getUserOptionsManager()->setOption( $reader, 'date', 'ISO 8601' );
 
@@ -40,6 +43,8 @@ class DateFormatFrontendConfigTest extends MediaWikiIntegrationTestCase {
 	}
 
 	public function testTheFormatsAreThoseOfTheInterfaceLanguageWhereNobodyChoseOne(): void {
+		$this->overrideConfigValue( MainConfigNames::DefaultUserOptions, [ 'date' => 'default' ] );
+
 		$this->assertNotSame(
 			$this->frontendDateFormats( new User(), 'en' ),
 			$this->frontendDateFormats( new User(), 'de' )
