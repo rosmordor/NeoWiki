@@ -21,6 +21,11 @@ form opens on Legal name. A new Person's Label similarly follows the Last name, 
 Middle name, in that order; the form opens on Last name. Later changes to those properties do not
 change the stored Label.
 
+For a new Person whose Countries include the seeded Russia Subject, External ID follows
+`ru-inn-` plus Tax number. For a new Organization whose Country is Russia, it follows
+`ru-inn-` plus Registration number. The default stays empty until the number is supplied,
+and stops following it if External ID is edited. Existing Subjects are unchanged.
+
 Organization pages show an alphabetical employee list from their `Employments` Relations after the
 Subject's details and before the reference sections. The original Statement remains visible. The list
 includes every linked Employment, regardless of dates. People without a last name appear under `#`.

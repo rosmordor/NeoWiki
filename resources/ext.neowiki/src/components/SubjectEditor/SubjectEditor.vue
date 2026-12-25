@@ -67,9 +67,12 @@ export interface SubjectEditorExposes {
 </script>
 
 <script setup lang="ts">
-import { computed, ref, nextTick, onBeforeUpdate, inject, type Component } from 'vue';
+import { computed, ref, nextTick, onBeforeUpdate, onMounted, watch, inject, type Component } from 'vue';
 import { CdxField } from '@wikimedia/codex';
 import { Statement } from '@/domain/Statement.ts';
+import { PropertyName } from '@/domain/PropertyDefinition.ts';
+import { TextType } from '@/domain/propertyTypes/Text.ts';
+import { ValueType } from '@/domain/Value.ts';
 import { NeoWikiServices } from '@/NeoWikiServices.ts';
 import { RelationType, type RelationProperty } from '@/domain/propertyTypes/Relation.ts';
 import { SelectType } from '@/domain/propertyTypes/Select.ts';
@@ -87,6 +90,7 @@ import { valueText } from '@/presentation/valueText.ts';
 const props = defineProps<{
 	statements: StatementList;
 	schema: Schema;
+	isNew?: boolean;
 	serverViolations?: readonly SubjectViolation[];
 }>();
 
@@ -196,9 +200,20 @@ function valueEditingComponent( field: Statement ): Component {
 // Keyed by the stored Statement, which outlives a change to the Schema while the editor is open. An edit counts only
 // for the type it was made as.
 const editedAs = new WeakMap<Statement, string>();
+let externalIdEdited = false;
+let applyingExternalId = false;
 
 function onValueChanged( field: Statement ): void {
 	editedAs.set( props.statements.get( field.propertyName ), field.propertyType );
+	if ( applyingExternalId ) {
+		return;
+	}
+
+	if ( field.propertyName.toString() === 'External ID' ) {
+		externalIdEdited = true;
+	} else {
+		updateDefaultExternalId();
+	}
 	emit( 'change' );
 
 	if ( field.propertyType === RelationType.typeName ) {
@@ -226,6 +241,85 @@ const getSubjectData = (): StatementList => new StatementList(
 			field.withValue( valueEditors.value[ index ]?.getCurrentValue?.() )
 	)
 );
+
+interface ExternalIdDefault {
+	countryProperty: string;
+	countryId: string;
+	numberProperty: string;
+	prefix: string;
+}
+
+function externalIdDefault(): ExternalIdDefault | null {
+	const defaults = mw.config.get( 'wgNeoWikiExternalIdDefaults' ) as Record<string, unknown> | null;
+	const rule = defaults?.[ props.schema.getName() ];
+	if ( typeof rule !== 'object' || rule === null ) {
+		return null;
+	}
+	const candidate = rule as Record<string, unknown>;
+	if ( typeof candidate.countryProperty !== 'string' || typeof candidate.countryId !== 'string' ||
+		typeof candidate.numberProperty !== 'string' || typeof candidate.prefix !== 'string' ) {
+		return null;
+	}
+	return {
+		countryProperty: candidate.countryProperty,
+		countryId: candidate.countryId,
+		numberProperty: candidate.numberProperty,
+		prefix: candidate.prefix
+	};
+}
+
+function updateDefaultExternalId(): void {
+	const rule = externalIdDefault();
+	if ( !props.isNew || props.schema.subjectsAreDependent() || externalIdEdited || rule === null ) {
+		return;
+	}
+
+	const current = getSubjectData();
+	const countryName = new PropertyName( rule.countryProperty );
+	const numberName = new PropertyName( rule.numberProperty );
+	const idName = new PropertyName( 'External ID' );
+	if ( !current.has( countryName ) || !current.has( numberName ) || !current.has( idName ) ) {
+		return;
+	}
+
+	const country = current.get( countryName );
+	const number = current.get( numberName );
+	const externalId = current.get( idName );
+	if ( country.propertyType !== RelationType.typeName || number.propertyType !== TextType.typeName ||
+		externalId.propertyType !== TextType.typeName ||
+		( country.value !== undefined && country.value.type !== ValueType.Relation ) ||
+		( number.value !== undefined && number.value.type !== ValueType.String ) ||
+		( externalId.value !== undefined && externalId.value.type !== ValueType.String ) ) {
+		return;
+	}
+
+	const matchesCountry = country.value?.relations.some( ( relation ) => relation.target.text === rule.countryId ) ?? false;
+	const numberText = number.value?.parts[ 0 ] ?? '';
+	const defaultId = matchesCountry && numberText !== '' ? rule.prefix + numberText : '';
+	if ( ( externalId.value?.parts[ 0 ] ?? '' ) === defaultId ) {
+		return;
+	}
+
+	const index = fields.value.findIndex( ( field ) => field.propertyName.toString() === 'External ID' );
+	const editor = valueEditors.value[ index ];
+	if ( editor && 'enterText' in editor && editor.enterText ) {
+		applyingExternalId = true;
+		try {
+			editor.enterText( defaultId );
+		} finally {
+			applyingExternalId = false;
+		}
+	}
+}
+
+function initializeDefaultExternalId(): void {
+	const idName = new PropertyName( 'External ID' );
+	externalIdEdited = props.statements.has( idName ) && props.statements.get( idName ).hasValue();
+	updateDefaultExternalId();
+}
+
+onMounted( initializeDefaultExternalId );
+watch( () => props.statements, initializeDefaultExternalId, { flush: 'post' } );
 
 function keepsStoredStatement( field: Statement ): boolean {
 	const stored = props.statements.get( field.propertyName );

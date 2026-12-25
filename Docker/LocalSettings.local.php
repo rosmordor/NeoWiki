@@ -19,6 +19,20 @@ $wgHooks['BeforePageDisplay'][] = static function ( $out ) {
             'Person' => 'Last name',
             'Organization' => 'Legal name',
         ],
+        'wgNeoWikiExternalIdDefaults' => [
+            'Person' => [
+                'countryProperty' => 'Countries',
+                'countryId' => 'sF3KxYFyP6CaGJK',
+                'numberProperty' => 'Tax number',
+                'prefix' => 'ru-inn-',
+            ],
+            'Organization' => [
+                'countryProperty' => 'Country',
+                'countryId' => 'sF3KxYFyP6CaGJK',
+                'numberProperty' => 'Registration number',
+                'prefix' => 'ru-inn-',
+            ],
+        ],
     ] );
 };
 

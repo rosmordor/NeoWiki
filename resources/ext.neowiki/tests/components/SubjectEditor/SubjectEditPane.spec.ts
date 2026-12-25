@@ -4,6 +4,8 @@ import { nextTick, toRaw } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 import SubjectEditPane from '@/components/SubjectEditor/SubjectEditPane.vue';
 import SubjectEditor from '@/components/SubjectEditor/SubjectEditor.vue';
+import SubjectPicker from '@/components/common/SubjectPicker.vue';
+import NeoMultiLookupInput from '@/components/common/NeoMultiLookupInput.vue';
 import SubjectViolationBanners from '@/components/common/SubjectViolationBanners.vue';
 import EditableText from '@/components/common/EditableText.vue';
 import { Subject } from '@/domain/Subject.ts';
@@ -885,6 +887,115 @@ describe( 'SubjectEditPane', () => {
 				const existing = mountPane( { subject, schema } );
 				await nameInput( existing, 0 ).setValue( 'Jane' );
 				expect( ( ( existing.vm as any ).buildUpdatedSubject() as Subject ).getLabel() ).toBeNull();
+			} );
+		} );
+
+		describe( 'a configured Russian External ID default', () => {
+			const russia = 'sF3KxYFyP6CaGJK';
+			const germany = 's11111111111111';
+			const personSchema = newSchema( {
+				title: 'Person',
+				properties: new PropertyDefinitionList( [
+					newTextProperty( { name: 'External ID' } ),
+					newTextProperty( { name: 'Tax number' } ),
+					newRelationProperty( { name: 'Countries', targetSchemas: [ 'Country' ], multiple: true } ),
+				] ),
+			} );
+			const organizationSchema = newSchema( {
+				title: 'Organization',
+				properties: new PropertyDefinitionList( [
+					newTextProperty( { name: 'External ID' } ),
+					newTextProperty( { name: 'Registration number' } ),
+					newRelationProperty( { name: 'Country', targetSchemas: [ 'Country' ] } ),
+				] ),
+			} );
+			const person = newSubject( { label: null, schemaName: 'Person', pageIdentifiers: testPage } );
+			const organization = newSubject( { label: null, schemaName: 'Organization', pageIdentifiers: testPage } );
+
+			beforeEach( () => {
+				wikiConfig.wgNeoWikiExternalIdDefaults = {
+					Person: { countryProperty: 'Countries', countryId: russia, numberProperty: 'Tax number', prefix: 'ru-inn-' },
+					Organization: {
+						countryProperty: 'Country', countryId: russia, numberProperty: 'Registration number', prefix: 'ru-inn-',
+					},
+				};
+			} );
+
+			function textInput( wrapper: VueWrapper, property: string ): Omit<DOMWrapper<HTMLInputElement>, 'exists'> {
+				return wrapper.get( `[data-mw-neowiki-property="${ property }"] input` );
+			}
+
+			async function countries( wrapper: VueWrapper, ids: string[] ): Promise<void> {
+				wrapper.get( '[data-mw-neowiki-property="Countries"]' )
+					.findComponent( NeoMultiLookupInput ).vm.$emit( 'update:modelValue', ids );
+				await nextTick();
+			}
+
+			async function country( wrapper: VueWrapper, id: string | null ): Promise<void> {
+				wrapper.get( '[data-mw-neowiki-property="Country"]' )
+					.findComponent( SubjectPicker ).vm.$emit( 'update:selected', id );
+				await nextTick();
+			}
+
+			it( 'defaults a Person with Russia among the Countries, and clears the default when Russia is removed', async () => {
+				const wrapper = mountPane( { subject: person, schema: personSchema, isNew: true } );
+				await textInput( wrapper, 'Tax number' ).setValue( '00123' );
+				await countries( wrapper, [ germany ] );
+				expect( textInput( wrapper, 'External ID' ).element.value ).toBe( '' );
+				await countries( wrapper, [ germany, russia ] );
+				expect( textInput( wrapper, 'External ID' ).element.value ).toBe( 'ru-inn-00123' );
+				const saved = ( wrapper.vm as any ).buildUpdatedSubject() as Subject;
+				expect( saved.getStatements().get( new PropertyName( 'External ID' ) ).value )
+					.toEqual( newStringValue( 'ru-inn-00123' ) );
+				await countries( wrapper, [ germany ] );
+				expect( textInput( wrapper, 'External ID' ).element.value ).toBe( '' );
+				await countries( wrapper, [ russia ] );
+				await textInput( wrapper, 'Tax number' ).setValue( '' );
+				expect( textInput( wrapper, 'External ID' ).element.value ).toBe( '' );
+			} );
+
+			it( 'follows a Russian Organization registration number until edited', async () => {
+				const wrapper = mountPane( { subject: organization, schema: organizationSchema, isNew: true } );
+				await country( wrapper, russia );
+				await textInput( wrapper, 'Registration number' ).setValue( '0123' );
+				expect( textInput( wrapper, 'External ID' ).element.value ).toBe( 'ru-inn-0123' );
+				await textInput( wrapper, 'Registration number' ).setValue( '0456' );
+				expect( textInput( wrapper, 'External ID' ).element.value ).toBe( 'ru-inn-0456' );
+				await textInput( wrapper, 'External ID' ).setValue( 'chosen' );
+				await country( wrapper, germany );
+				await textInput( wrapper, 'Registration number' ).setValue( '0789' );
+				expect( textInput( wrapper, 'External ID' ).element.value ).toBe( 'chosen' );
+				await textInput( wrapper, 'External ID' ).setValue( '' );
+				await country( wrapper, russia );
+				expect( textInput( wrapper, 'External ID' ).element.value ).toBe( '' );
+
+				const manual = mountPane( { subject: organization, schema: organizationSchema, isNew: true } );
+				await country( manual, germany );
+				await textInput( manual, 'External ID' ).setValue( 'other-id' );
+				await country( manual, russia );
+				await textInput( manual, 'Registration number' ).setValue( '123' );
+				expect( textInput( manual, 'External ID' ).element.value ).toBe( 'other-id' );
+			} );
+
+			it( 'leaves existing Subjects alone and respects a prefilled External ID', async () => {
+				const statements = new StatementList( [
+					new Statement( new PropertyName( 'Country' ), RelationType.typeName,
+						new RelationValue( [ newRelation( undefined, russia ) ] ) ),
+					new Statement( new PropertyName( 'Registration number' ), TextType.typeName, newStringValue( '123' ) ),
+				] );
+				const existing = mountPane( { subject: organization.withStatements( statements ), schema: organizationSchema } );
+				await textInput( existing, 'Registration number' ).setValue( '456' );
+				expect( textInput( existing, 'External ID' ).element.value ).toBe( '' );
+
+				const draft = mountPane( { subject: organization.withStatements( statements ), schema: organizationSchema, isNew: true } );
+				await nextTick();
+				expect( textInput( draft, 'External ID' ).element.value ).toBe( 'ru-inn-123' );
+				const withId = statements.withStatement(
+					new Statement( new PropertyName( 'External ID' ), TextType.typeName, newStringValue( 'chosen' ) ),
+				);
+				const prefilled = mountPane( { subject: organization.withStatements( withId ), schema: organizationSchema, isNew: true } );
+				await textInput( prefilled, 'Registration number' ).setValue( '456' );
+				expect( textInput( prefilled, 'External ID' ).element.value ).toBe( 'chosen' );
 			} );
 		} );
 	} );

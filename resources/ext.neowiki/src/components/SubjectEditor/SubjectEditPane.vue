@@ -63,6 +63,7 @@
 			ref="subjectEditorRef"
 			:statements="statements"
 			:schema="props.schema"
+			:is-new="props.isNew"
 			:server-violations="serverViolations"
 			@change="handleStatementChange"
 			@relation-change="handleRelationChange"
