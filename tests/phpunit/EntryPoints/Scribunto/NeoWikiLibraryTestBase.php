@@ -14,6 +14,7 @@ use MediaWiki\Context\RequestContext;
 use MediaWiki\Extension\Scribunto\Tests\Engines\LuaCommon\LuaEngineTestBase;
 use MediaWiki\MediaWikiServices;
 use MediaWiki\Title\Title;
+use PHPUnit\Framework\TestSuite;
 use ProfessionalWiki\NeoWiki\Domain\Page\PageSubjects;
 use ProfessionalWiki\NeoWiki\Domain\Schema\PropertyName;
 use ProfessionalWiki\NeoWiki\Domain\Schema\SchemaName;
@@ -50,13 +51,22 @@ abstract class NeoWikiLibraryTestBase extends LuaEngineTestBase {
 	// phpcs:ignore SlevomatCodingStandard.TypeHints.PropertyTypeHint.MissingAnyTypeHint -- parent class has no type hint
 	protected static $moduleName = 'NeoWikiLibraryTests';
 
-	/**
-	 * Scribunto 1.46 onwards has each concrete test class name one engine. LuaStandalone is the
-	 * pick because it needs no PHP extension and so is present wherever the suite runs, not
-	 * because the library is specific to it.
-	 */
+	public static function suite( $className ): TestSuite {
+		if ( method_exists( LuaEngineTestBase::class, 'suite' ) ) {
+			return self::makeSuite( $className, self::needsSandbox() ? 'LuaSandbox' : null );
+		}
+
+		return new TestSuite( $className );
+	}
+
 	protected function getEngineName(): string {
-		return 'LuaStandalone';
+		return self::needsSandbox() ? 'LuaSandbox' : 'LuaStandalone';
+	}
+
+	private static function needsSandbox(): bool {
+		return PHP_OS_FAMILY === 'Linux'
+			&& in_array( php_uname( 'm' ), [ 'aarch64', 'arm64' ], true )
+			&& extension_loaded( 'luasandbox' );
 	}
 
 	protected function setUp(): void {
