@@ -1,0 +1,33 @@
+{
+  "description": "Social network profile",
+  "propertyDefinitions": {
+    "Profile URL": {
+      "type": "url",
+      "required": { "severity": "error" }
+    },
+    "Alias URLs": {
+      "type": "url",
+      "multiple": true
+    },
+    "Linked email addresses": {
+      "type": "relation",
+      "targetSchemas": [
+        "EmailAddress"
+      ],
+      "multiple": true,
+      "uniqueItems": {
+        "severity": "error"
+      }
+    },
+    "Linked phone numbers": {
+      "type": "relation",
+      "targetSchemas": [
+        "PhoneNumber"
+      ],
+      "multiple": true,
+      "uniqueItems": {
+        "severity": "error"
+      }
+    }
+  }
+}

@@ -15,6 +15,7 @@ import { StatementList } from '@/domain/StatementList.ts';
 import { Statement } from '@/domain/Statement.ts';
 import { newTextProperty } from '@/domain/propertyTypes/Text.ts';
 import { newNumberProperty } from '@/domain/propertyTypes/Number.ts';
+import { newUrlProperty, UrlType } from '@/domain/propertyTypes/Url.ts';
 import { TextType } from '@/domain/propertyTypes/Text.ts';
 import { newRelation, newStringValue, RelationValue } from '@/domain/Value.ts';
 import { newRelationProperty, RelationType } from '@/domain/propertyTypes/Relation.ts';
@@ -818,6 +819,51 @@ describe( 'SubjectEditPane', () => {
 				const wrapper = mountPane( { subject: other, schema: otherSchema, isNew: true } );
 				await legalNameInput( wrapper ).setValue( 'Other name' );
 				expect( labelInput( wrapper ).element.value ).toBe( '' );
+			} );
+		} );
+
+		describe( 'a configured URL label default', () => {
+			const schema = newSchema( {
+				title: 'SocialNetworkProfile',
+				properties: new PropertyDefinitionList( [ newUrlProperty( { name: 'Profile URL' } ) ] ),
+			} );
+			const profile = newSubject( {
+				id: 's33333333333333', label: null, schemaName: 'SocialNetworkProfile', pageIdentifiers: testPage,
+			} );
+
+			beforeEach( () => {
+				wikiConfig.wgNeoWikiDefaultLabelProperties = { SocialNetworkProfile: 'Profile URL' };
+			} );
+
+			it( 'follows the URL until the Label is edited', async () => {
+				const wrapper = mountPane( { subject: profile, schema, isNew: true } );
+				const url = wrapper.get<HTMLInputElement>( '.ext-neowiki-subject-editor input' );
+				const label = wrapper.get<HTMLInputElement>( '.ext-neowiki-subject-edit-pane__label input' );
+
+				await url.setValue( 'https://example.com/alice' );
+				expect( label.element.value ).toBe( 'https://example.com/alice' );
+				expect( ( ( wrapper.vm as any ).buildUpdatedSubject() as Subject ).getLabel() )
+					.toBe( 'https://example.com/alice' );
+				await url.setValue( '' );
+				expect( label.element.value ).toBe( '' );
+				await url.setValue( 'https://example.com/alice' );
+				await label.setValue( 'Alice' );
+				await url.setValue( 'https://example.com/other' );
+				expect( label.element.value ).toBe( 'Alice' );
+			} );
+
+			it( 'initializes a new draft from an existing URL without renaming an existing Subject', async () => {
+				const subject = profile.withStatements( new StatementList( [
+					new Statement( new PropertyName( 'Profile URL' ), UrlType.typeName, newStringValue( 'https://example.com/alice' ) ),
+				] ) );
+				const draft = mountPane( { subject, schema, isNew: true } );
+				await nextTick();
+				expect( draft.get<HTMLInputElement>( '.ext-neowiki-subject-edit-pane__label input' ).element.value )
+					.toBe( 'https://example.com/alice' );
+
+				const existing = mountPane( { subject, schema } );
+				await existing.get<HTMLInputElement>( '.ext-neowiki-subject-editor input' ).setValue( 'https://example.com/other' );
+				expect( ( ( existing.vm as any ).buildUpdatedSubject() as Subject ).getLabel() ).toBeNull();
 			} );
 		} );
 

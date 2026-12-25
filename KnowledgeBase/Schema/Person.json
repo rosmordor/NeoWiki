@@ -53,9 +53,15 @@
         "severity": "error"
       }
     },
-    "Web links": {
-      "type": "url",
-      "multiple": true
+    "Social network profiles": {
+      "type": "relation",
+      "targetSchemas": [
+        "SocialNetworkProfile"
+      ],
+      "multiple": true,
+      "uniqueItems": {
+        "severity": "error"
+      }
     },
     "Addresses": {
       "type": "text",

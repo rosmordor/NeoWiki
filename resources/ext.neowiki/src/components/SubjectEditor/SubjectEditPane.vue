@@ -113,6 +113,7 @@ import EditableText from '@/components/common/EditableText.vue';
 import { StatementList } from '@/domain/StatementList.ts';
 import { PropertyName } from '@/domain/PropertyDefinition.ts';
 import { TextType } from '@/domain/propertyTypes/Text.ts';
+import { UrlType } from '@/domain/propertyTypes/Url.ts';
 import { ValueType } from '@/domain/Value.ts';
 import { Subject } from '@/domain/Subject.ts';
 import { enteredSubjectLabel } from '@/domain/enteredSubjectLabel.ts';
@@ -311,7 +312,7 @@ function updateDefaultLabel(): void {
 		}
 
 		const statement = current.get( name );
-		if ( statement.propertyType !== TextType.typeName ||
+		if ( ( statement.propertyType !== TextType.typeName && statement.propertyType !== UrlType.typeName ) ||
 			( statement.value !== undefined && statement.value.type !== ValueType.String ) ) {
 			return;
 		}
