@@ -58,7 +58,7 @@ Severity decides whether a write can be rejected: warnings never block, errors c
 reference below documents its own severity.
 
 Where a violation is backed by a Constraint the schema author writes — `required`, `multiple`, `minimum`,
-`maximum`, `minPrecision`, `minLength`, `maxLength`, `uniqueItems`, `uniqueLanguages`, `options` — that author
+`maximum`, `minPrecision`, `minLength`, `maxLength`, `pattern`, `uniqueItems`, `uniqueLanguages`, `options` — that author
 sets its severity in the Schema, per Constraint, and the default is `warning`. See
 [Constraint severity](schema-format.md#constraint-severity) for the JSON. Every other code reports a system condition
 rather than a user-correctable Constraint, so its severity is fixed.
@@ -114,6 +114,13 @@ length-checked.
 
 `args`: `[minLength]` / `[maxLength]`. `valuePartIndex`: the offending part. `severity`: set by the
 `minLength` / `maxLength` Constraint (default `warning`).
+
+### `pattern-mismatch`
+
+On `text` properties with `pattern` set. A non-empty part does not match the regular expression.
+
+`args`: `[pattern]`, the regular expression. `valuePartIndex`: the offending part. `severity`: set by the
+`pattern` Constraint (default `warning`).
 
 ### `min-value` / `max-value`
 

@@ -34,7 +34,10 @@
       "type": "text"
     },
     "Phones": {
-      "type": "text",
+      "type": "relation",
+      "targetSchemas": [
+        "PhoneNumber"
+      ],
       "multiple": true
     },
     "Emails": {

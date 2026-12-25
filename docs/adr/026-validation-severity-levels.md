@@ -3,7 +3,7 @@
 Date: 2026-07-07
 
 Status: Accepted (2026-07-19; `single-value-only` severity made authorable 2026-08-23; `single-value-per-language`
-added 2026-10-23)
+added 2026-10-23). Amended by [ADR 42](042-text-pattern-constraint.md).
 
 ## Context
 

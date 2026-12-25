@@ -195,6 +195,51 @@ class TextTypeValidateTest extends TestCase {
 		$this->assertSame( [], $violations );
 	}
 
+	public function testPatternAllowsDigitSequencesOfDifferentLengths(): void {
+		$violations = $this->type->validate(
+			new StringValue( '123', '41441234567' ),
+			$this->newProperty( required: false, pattern: '^[0-9]+$' ),
+		);
+
+		$this->assertSame( [], $violations );
+	}
+
+	public function testPatternRejectsPhoneNumberFormattingCharacters(): void {
+		$violations = $this->type->validate(
+			new StringValue( '+41 44 (123) 4567' ),
+			$this->newProperty( required: false, pattern: '^[0-9]+$' ),
+		);
+
+		$this->assertCount( 1, $violations );
+		$this->assertSame( 'pattern-mismatch', $violations[0]->code );
+		$this->assertSame( [ '^[0-9]+$' ], $violations[0]->args );
+		$this->assertSame( 0, $violations[0]->valuePartIndex );
+	}
+
+	public function testPatternRejectsTrailingNewline(): void {
+		$violations = $this->type->validate(
+			new StringValue( "41441234567\n" ),
+			$this->newProperty( required: false, pattern: '^[0-9]+$' ),
+		);
+
+		$this->assertSame( 'pattern-mismatch', $violations[0]->code );
+	}
+
+	public function testPatternViolationUsesConfiguredErrorSeverity(): void {
+		$definition = PropertyDefinition::fromJson(
+			[
+				'type' => 'text',
+				'pattern' => [ 'value' => '^[0-9]+$', 'severity' => 'error' ],
+			],
+			TestSources::newPropertyTypeRegistry(),
+		);
+
+		$violations = $this->type->validate( new StringValue( '+41441234567' ), $definition );
+
+		$this->assertSame( 'pattern-mismatch', $violations[0]->code );
+		$this->assertSame( Severity::Error, $violations[0]->severity );
+	}
+
 	public function testEmptyPartsAreSkippedForLengthValidation(): void {
 		$violations = $this->type->validate(
 			new StringValue( 'abc', '' ),
@@ -219,6 +264,7 @@ class TextTypeValidateTest extends TestCase {
 		bool $uniqueItems = false,
 		?int $minLength = null,
 		?int $maxLength = null,
+		?string $pattern = null,
 	): TextProperty {
 		return TextProperty::fromPartialJson(
 			new PropertyCore( description: '', required: $required, default: null ),
@@ -227,6 +273,7 @@ class TextTypeValidateTest extends TestCase {
 				'uniqueItems' => $uniqueItems,
 				'minLength' => $minLength,
 				'maxLength' => $maxLength,
+				'pattern' => $pattern,
 			],
 		);
 	}

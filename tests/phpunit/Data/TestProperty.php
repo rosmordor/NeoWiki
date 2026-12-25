@@ -23,6 +23,7 @@ class TestProperty {
 
 	/**
 	 * @param array<string, Severity> $constraintSeverities
+	 * @param ?string $pattern
 	 */
 	public static function buildText(
 		string $description = '',
@@ -32,7 +33,8 @@ class TestProperty {
 		bool $uniqueItems = false,
 		?int $minLength = null,
 		?int $maxLength = null,
-		array $constraintSeverities = []
+		array $constraintSeverities = [],
+		?string $pattern = null
 	): TextProperty {
 		return new TextProperty(
 			core: new PropertyCore(
@@ -44,7 +46,8 @@ class TestProperty {
 			multiple: $multiple,
 			uniqueItems: $uniqueItems,
 			minLength: $minLength,
-			maxLength: $maxLength
+			maxLength: $maxLength,
+			pattern: $pattern
 		);
 	}
 

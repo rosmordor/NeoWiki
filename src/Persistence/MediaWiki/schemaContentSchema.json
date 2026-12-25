@@ -94,6 +94,7 @@
 						"maximum": { "$ref": "#/$defs/scalarConstraint" },
 						"minLength": { "$ref": "#/$defs/scalarConstraint" },
 						"maxLength": { "$ref": "#/$defs/scalarConstraint" },
+						"pattern": { "$ref": "#/$defs/scalarConstraint" },
 						"options": { "$ref": "#/$defs/scalarConstraint" }
 					},
 					"allOf": [

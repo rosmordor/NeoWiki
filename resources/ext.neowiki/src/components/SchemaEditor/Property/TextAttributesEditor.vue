@@ -58,6 +58,18 @@
 				/>
 			</ConstraintField>
 		</NeoNestedField>
+
+		<ConstraintField
+			v-if="property.type === 'text'"
+			class="text-attributes__pattern"
+			constraint="pattern"
+			:label="$i18n( 'neowiki-property-editor-pattern' ).text()"
+		>
+			<CdxTextInput
+				:model-value="patternInput"
+				@update:model-value="updatePattern"
+			/>
+		</ConstraintField>
 	</div>
 </template>
 
@@ -65,7 +77,7 @@
 import { computed, ref, watch } from 'vue';
 import { TextProperty } from '@/domain/propertyTypes/Text.ts';
 import { AttributesEditorEmits, AttributesEditorExposes, AttributesEditorProps } from '@/components/SchemaEditor/Property/AttributesEditorContract.ts';
-import { CdxCheckbox, CdxField } from '@wikimedia/codex';
+import { CdxCheckbox, CdxField, CdxTextInput } from '@wikimedia/codex';
 import { minExceedsMax } from '@/components/SchemaEditor/Property/minExceedsMax.ts';
 import NeoNestedField from '@/components/common/NeoNestedField.vue';
 import ConstraintField from '@/components/SchemaEditor/Property/ConstraintField.vue';
@@ -80,6 +92,7 @@ const emit = defineEmits<AttributesEditorEmits<TextLikeProperty>>();
 
 const minLengthInput = ref( props.property.minLength?.toString() ?? '' );
 const maxLengthInput = ref( props.property.maxLength?.toString() ?? '' );
+const patternInput = ref( props.property.pattern ?? '' );
 const minLengthError = ref<string | null>( null );
 const maxLengthError = ref<string | null>( null );
 const minLengthUnparseable = ref<string | null>( null );
@@ -94,6 +107,10 @@ watch( () => props.property.minLength, ( newVal ) => {
 
 watch( () => props.property.maxLength, ( newVal ) => {
 	maxLengthInput.value = newVal?.toString() ?? '';
+} );
+
+watch( () => props.property.pattern, ( newVal ) => {
+	patternInput.value = newVal ?? '';
 } );
 
 const isPositiveInteger = ( value: string ): boolean => {
@@ -147,6 +164,11 @@ const updateMaxLength = ( value: string ): void => {
 	maxLengthError.value = null;
 	minLengthError.value = null;
 	emit( 'update:property', { maxLength: value === '' ? undefined : Number( value ) } );
+};
+
+const updatePattern = ( value: string ): void => {
+	patternInput.value = value;
+	emit( 'update:property', { pattern: value === '' ? undefined : value } );
 };
 
 const updateMultiple = ( value: boolean ): void => {

@@ -6,6 +6,7 @@ namespace ProfessionalWiki\NeoWiki\Tests\Domain\Schema\Property;
 
 use InvalidArgumentException;
 use ProfessionalWiki\NeoWiki\Domain\Schema\Property\TextProperty;
+use ProfessionalWiki\NeoWiki\Domain\Schema\PropertyCore;
 use ProfessionalWiki\NeoWiki\Domain\Validation\Severity;
 use ProfessionalWiki\NeoWiki\Tests\Data\TestProperty;
 
@@ -49,7 +50,8 @@ JSON
 	"multiple": true,
 	"uniqueItems": true,
 	"minLength": 2,
-	"maxLength": 40
+	"maxLength": 40,
+	"pattern": "^[0-9]+$"
 }
 JSON
 		);
@@ -112,6 +114,22 @@ JSON
 		);
 	}
 
+	public function testPatternThatIsNotAStringIsNamed(): void {
+		$this->assertFieldIsRefused(
+			'{ "type": "text", "pattern": 42 }',
+			'pattern',
+			'must be a regular expression, not 42'
+		);
+	}
+
+	public function testInvalidPatternIsRefused(): void {
+		$this->assertFieldIsRefused(
+			'{ "type": "text", "pattern": "[" }',
+			'pattern',
+			'must be a valid regular expression, not "["'
+		);
+	}
+
 	public function testValueIsAnArrayOfStrings(): void {
 		$this->assertSame(
 			[ 'type' => 'array', 'items' => [ 'type' => 'string' ] ],
@@ -137,6 +155,15 @@ JSON
 		$value = TestProperty::buildText( minLength: 10, maxLength: 100 )->toJsonSchema();
 
 		$this->assertSame( [ 'type' => 'string', 'minLength' => 10, 'maxLength' => 100 ], $value['items'] );
+	}
+
+	public function testPatternConstraintAppliesToEachPart(): void {
+		$value = TextProperty::fromPartialJson(
+			new PropertyCore( description: '', required: false, default: null ),
+			[ 'pattern' => '^[0-9]+$' ],
+		)->toJsonSchema();
+
+		$this->assertSame( '^[0-9]+$', $value['items']['pattern'] );
 	}
 
 	public function testUniqueItemsConstraintForbidsDuplicateParts(): void {

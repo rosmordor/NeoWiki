@@ -63,6 +63,7 @@ describe( 'newTextProperty', () => {
 			uniqueItems: false,
 			maxLength: 100,
 			minLength: 10,
+			pattern: '^[0-9]+$',
 		} );
 
 		expect( property.name ).toEqual( new PropertyName( 'FullText' ) );
@@ -74,6 +75,7 @@ describe( 'newTextProperty', () => {
 		expect( property.uniqueItems ).toBe( false );
 		expect( property.maxLength ).toBe( 100 );
 		expect( property.minLength ).toBe( 10 );
+		expect( property.pattern ).toBe( '^[0-9]+$' );
 	} );
 
 	it( 'creates property with some optional fields', () => {
@@ -115,5 +117,15 @@ describe( 'createPropertyDefinitionFromJson', () => {
 		);
 
 		expect( property.uniqueItems ).toBe( true );
+	} );
+
+	it( 'preserves a pattern and exposes its severity control', () => {
+		const property = type.createPropertyDefinitionFromJson(
+			{ name: new PropertyName( 'Phone' ), type: 'text', description: '', required: false },
+			{ type: 'text', pattern: '^[0-9]+$' },
+		);
+
+		expect( property.pattern ).toBe( '^[0-9]+$' );
+		expect( type.getActiveConstraints( property ) ).toContain( 'pattern' );
 	} );
 } );

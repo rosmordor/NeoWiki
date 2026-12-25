@@ -321,6 +321,22 @@ JSON
 		$this->assertTrue( $valid );
 	}
 
+	public function testTextPatternWithSeverityObjectFormPassesValidation(): void {
+		$validator = SchemaContentValidator::newInstance();
+
+		$valid = $validator->validate(
+			$this->schemaWithProperty(
+				'{ "type": "text", "pattern": { "value": "^[0-9]+$", "severity": "error" } }'
+			)
+		);
+
+		if ( !$valid ) {
+			$this->assertSame( [], $validator->getErrors() );
+		}
+
+		$this->assertTrue( $valid );
+	}
+
 	public function testOptionsWithSeverityObjectFormPassesValidation(): void {
 		$validator = SchemaContentValidator::newInstance();
 

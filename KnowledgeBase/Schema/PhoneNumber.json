@@ -1,0 +1,13 @@
+{
+  "description": "Phone number",
+  "propertyDefinitions": {
+    "Phone number": {
+      "type": "text",
+      "required": { "severity": "error" },
+      "pattern": {
+        "value": "^[0-9]+$",
+        "severity": "error"
+      }
+    }
+  }
+}

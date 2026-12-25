@@ -130,6 +130,17 @@ class JsonSchemaMatchesValidatorTest extends TestCase {
 		yield 'text at minLength' => [ $bounded, self::value( 'text', [ 'abcde' ] ) ];
 		yield 'text at maxLength' => [ $bounded, self::value( 'text', [ 'abcdefgh' ] ) ];
 
+		$phoneNumber = $text + [ 'pattern' => '^[0-9]+$' ];
+		yield 'text matching its pattern' => [ $phoneNumber, self::value( 'text', [ '41441234567' ] ) ];
+		yield 'text with formatting characters outside its pattern' => [
+			$phoneNumber,
+			self::value( 'text', [ '+41 44 (123) 4567' ] ),
+		];
+		yield 'text with trailing newline outside its pattern' => [
+			$phoneNumber,
+			self::value( 'text', [ "41441234567\n" ] ),
+		];
+
 		$unique = $text + [ 'multiple' => true, 'uniqueItems' => true ];
 		yield 'text parts all distinct' => [ $unique, self::value( 'text', [ 'a', 'b' ] ) ];
 		yield 'text parts duplicated' => [ $unique, self::value( 'text', [ 'a', 'a' ] ) ];

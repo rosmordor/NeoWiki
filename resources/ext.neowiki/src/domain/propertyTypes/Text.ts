@@ -7,6 +7,7 @@ export interface TextProperty extends MultiStringProperty {
 
 	readonly maxLength?: number;
 	readonly minLength?: number;
+	readonly pattern?: string;
 
 }
 
@@ -31,6 +32,7 @@ export class TextType extends BasePropertyType<TextProperty, StringValue> {
 			uniqueItems: json.uniqueItems ?? false,
 			minLength: json.minLength ?? undefined,
 			maxLength: json.maxLength ?? undefined,
+			pattern: json.pattern ?? undefined,
 		} as TextProperty;
 	}
 
@@ -39,6 +41,7 @@ export class TextType extends BasePropertyType<TextProperty, StringValue> {
 			uniqueItems: property.uniqueItems,
 			minLength: property.minLength !== undefined,
 			maxLength: property.maxLength !== undefined,
+			pattern: property.pattern !== undefined,
 		} );
 	}
 
@@ -59,5 +62,6 @@ export function newTextProperty( attributes: TextPropertyAttributes = {} ): Text
 		uniqueItems: attributes.uniqueItems ?? true,
 		maxLength: attributes.maxLength,
 		minLength: attributes.minLength,
+		pattern: attributes.pattern,
 	};
 }

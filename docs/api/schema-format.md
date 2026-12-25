@@ -107,7 +107,7 @@ object at all implies `true`. `multiple` constrains when it is `false`, so its o
 `value` is the options array.
 
 The Constraints that accept a severity are `required`, `multiple`, `minimum`, `maximum`, `minPrecision`,
-`minLength`, `maxLength`, `uniqueItems`, `uniqueLanguages`, and `options`. Only `select`, `relation` and
+`minLength`, `maxLength`, `pattern`, `uniqueItems`, `uniqueLanguages`, and `options`. Only `select`, `relation` and
 `monolingualText` check `multiple`, so a severity on it is inert elsewhere. Severity is a Constraint concept,
 so it does not apply to Display Attributes such as `precision`, where it is discarded, nor to the
 shape-declaring fields `type` and `targetSchemas`, where it is rejected when the Schema is saved.
@@ -129,13 +129,18 @@ Plain text values.
 | `uniqueItems` | boolean or object | `false` | Reject duplicate values (only with `multiple`) |
 | `minLength` | integer | `null` | Minimum trimmed length of each value |
 | `maxLength` | integer | `null` | Maximum trimmed length of each value |
+| `pattern` | string | `null` | Regular expression each non-empty value must match |
+
+The expression is checked against each non-empty value part. Use `^` and `$` anchors to require a whole-part match.
+It accepts a [severity](#constraint-severity).
 
 ```json
 {
   "type": "text",
   "multiple": true,
   "uniqueItems": true,
-  "maxLength": 50
+  "maxLength": 50,
+  "pattern": "^[0-9]+$"
 }
 ```
 

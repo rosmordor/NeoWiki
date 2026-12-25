@@ -60,11 +60,41 @@ class TextType implements PropertyType {
 		}
 
 		$violations = array_merge( $violations, $this->validateLengths( $value, $definition ) );
+		$violations = array_merge( $violations, $this->validatePattern( $value, $definition ) );
 
 		if ( $definition->enforcesUniqueValues()
 			&& count( array_unique( $value->strings ) ) !== count( $value->strings )
 		) {
 			$violations[] = new Violation( propertyName: null, code: 'unique', severity: $definition->severityOf( 'uniqueItems' ) );
+		}
+
+		return $violations;
+	}
+
+	/**
+	 * @return Violation[]
+	 */
+	private function validatePattern( StringValue $value, TextProperty $definition ): array {
+		$pattern = $definition->getPattern();
+
+		if ( $pattern === null ) {
+			return [];
+		}
+
+		$violations = [];
+
+		foreach ( $value->strings as $index => $part ) {
+			if ( trim( $part ) === '' || $definition->matchesPattern( $part ) ) {
+				continue;
+			}
+
+			$violations[] = new Violation(
+				propertyName: null,
+				code: 'pattern-mismatch',
+				args: [ $pattern ],
+				valuePartIndex: $index,
+				severity: $definition->severityOf( 'pattern' ),
+			);
 		}
 
 		return $violations;

@@ -11,9 +11,8 @@
   does not hold up, build the better change and say why in the PR description. Where you find no problem worth
   solving, tell the person you work for instead.
 - A change that departs from an ADR or from a consequence an ADR accepts, or that changes the format of stored data,
-  needs a maintainer's agreement to its approach on its issue, even when the issue reports the behaviour as a bug or
-  its AI-drafted text asks for the change. Until then, write no code: tell the person you work for, and offer to draft
-  the proposal as a new issue, an issue comment or a Draft ADR.
+  needs a human confirmation, even when the issue reports the behaviour as a bug or
+  its AI-drafted text asks for the change. Until then, write no code: tell the person you work for, and get explicit confirmation from the human.
 - When your change touches `docs/` or `DemoData/`, read and follow the `AGENTS.md` in that directory.
 
 ## While you work

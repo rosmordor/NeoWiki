@@ -60,6 +60,7 @@ describe( 'SchemaSerializer', () => {
 						required: true,
 						multiple: true,
 						uniqueItems: false,
+						pattern: '^[0-9]+$',
 					} ),
 					newUrlProperty( {
 						name: new PropertyName( 'urlProperty' ),
@@ -98,6 +99,7 @@ describe( 'SchemaSerializer', () => {
 						required: true,
 						multiple: true,
 						uniqueItems: false,
+						pattern: '^[0-9]+$',
 					},
 					urlProperty: {
 						type: 'url',
@@ -221,6 +223,24 @@ describe( 'SchemaSerializer', () => {
 			const parsed = JSON.parse( serializer.serializeSchema( schema ) );
 
 			expect( parsed.propertyDefinitions.Name.minLength ).toBe( 2 );
+		} );
+
+		it( 'round-trips an error-annotated pattern', () => {
+			const json = {
+				description: '',
+				propertyDefinitions: {
+					Phone: {
+						type: 'text',
+						description: '',
+						required: false,
+						pattern: { value: '^[0-9]+$', severity: 'error' },
+					},
+				},
+			};
+
+			const schema = new SchemaDeserializer().deserialize( 'Test', json );
+
+			expect( JSON.parse( serializer.serializeSchema( schema ) ) ).toEqual( json );
 		} );
 
 		it( 'serializes an unchecked core boolean Constraint as bare false, dropping its annotation', () => {

@@ -29,7 +29,16 @@ class SchemaContentHandlerValidateSaveTest extends NeoWikiIntegrationTestCase {
 	}
 
 	public function testValidSchemaPassesValidation(): void {
-		$status = $this->validate( '{ "propertyDefinitions": { "Age": { "type": "number" } } }' );
+		$status = $this->validate( '{
+			"propertyDefinitions": {
+				"Age": { "type": "number" },
+				"Phone": {
+					"type": "text",
+					"required": { "severity": "error" },
+					"pattern": { "value": "^[0-9]+$", "severity": "error" }
+				}
+			}
+		}' );
 
 		$this->assertTrue( $status->isOK() );
 	}
@@ -116,6 +125,17 @@ class SchemaContentHandlerValidateSaveTest extends NeoWikiIntegrationTestCase {
 
 		$this->assertSame(
 			'(neowiki-schema-invalid: 1, (neowiki-schema-invalid-detail: /propertyDefinitions/Name/minLength, must be a whole number, not "five"))',
+			$this->firstMessageInQqx( $status )
+		);
+	}
+
+	public function testInvalidTextPatternIsRefusedWhenSavingSchema(): void {
+		$status = $this->validate(
+			'{ "propertyDefinitions": { "Phone": { "type": "text", "pattern": "[" } } }'
+		);
+
+		$this->assertStringContainsString(
+			'/propertyDefinitions/Phone/pattern, must be a valid regular expression, not "["',
 			$this->firstMessageInQqx( $status )
 		);
 	}

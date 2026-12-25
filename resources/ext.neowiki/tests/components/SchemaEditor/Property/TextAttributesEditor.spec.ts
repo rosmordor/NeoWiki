@@ -31,24 +31,27 @@ describe( 'TextAttributesEditor', () => {
 	}
 
 	function getMinLengthFieldProps( wrapper: VueWrapper ): FieldProps {
-		const fields = wrapper.findAllComponents( CdxField );
-		return fields[ fields.length - 2 ].props() as FieldProps;
+		const field = wrapper.findAllComponents( CdxField )
+			.find( ( candidate ) => candidate.classes().includes( 'text-attributes__min-length' ) );
+		return field!.props() as FieldProps;
 	}
 
 	function getMaxLengthFieldProps( wrapper: VueWrapper ): FieldProps {
-		const fields = wrapper.findAllComponents( CdxField );
-		return fields[ fields.length - 1 ].props() as FieldProps;
+		const field = wrapper.findAllComponents( CdxField )
+			.find( ( candidate ) => candidate.classes().includes( 'text-attributes__max-length' ) );
+		return field!.props() as FieldProps;
 	}
 
 	describe( 'displaying existing values', () => {
 		it( 'displays existing minLength and maxLength', () => {
 			const wrapper = newWrapper( {
-				property: newTextProperty( { minLength: 5, maxLength: 100 } ),
+				property: newTextProperty( { minLength: 5, maxLength: 100, pattern: '^[0-9]+$' } ),
 			} );
 			const inputs = wrapper.findAllComponents( CdxTextInput );
 
 			expect( inputs[ 0 ].props( 'modelValue' ) ).toBe( '5' );
 			expect( inputs[ 1 ].props( 'modelValue' ) ).toBe( '100' );
+			expect( inputs[ 2 ].props( 'modelValue' ) ).toBe( '^[0-9]+$' );
 		} );
 
 		it( 'displays existing multiple and uniqueItems', () => {
@@ -210,6 +213,14 @@ describe( 'TextAttributesEditor', () => {
 	} );
 
 	describe( 'emitting updates', () => {
+		it( 'emits pattern when entered', async () => {
+			const wrapper = newWrapper();
+
+			await wrapper.find( '.text-attributes__pattern input' ).setValue( '^[0-9]+$' );
+
+			expect( wrapper.emitted( 'update:property' )?.[ 0 ] ).toEqual( [ { pattern: '^[0-9]+$' } ] );
+		} );
+
 		it( 'emits minLength when valid value is entered', async () => {
 			const wrapper = newWrapper();
 			const inputs = wrapper.findAllComponents( CdxTextInput );
@@ -265,9 +276,13 @@ describe( 'TextAttributesEditor', () => {
 		it.each( [
 			[ 'minLength', 'neowiki-property-editor-minimum' ],
 			[ 'maxLength', 'neowiki-property-editor-maximum' ],
+			[ 'pattern', 'neowiki-property-editor-pattern' ],
 			[ 'uniqueItems', 'neowiki-property-editor-unique-items' ],
 		] )( 'changes the severity of the %s', async ( constraint, label ) => {
-			const { wrapper, editing } = mountAttributesEditor( TextAttributesEditor, newTextProperty( { multiple: true, uniqueItems: true, minLength: 2, maxLength: 40 } ) );
+			const { wrapper, editing } = mountAttributesEditor(
+				TextAttributesEditor,
+				newTextProperty( { multiple: true, uniqueItems: true, minLength: 2, maxLength: 40, pattern: '^[0-9]+$' } ),
+			);
 
 			await pickSeverity( wrapper, label, 'Error' );
 
