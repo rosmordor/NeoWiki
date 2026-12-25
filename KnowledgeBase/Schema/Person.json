@@ -22,6 +22,10 @@
     "Middle name": {
       "type": "text"
     },
+    "Other names": {
+      "type": "text",
+      "multiple": true
+    },
     "Date of birth": {
       "type": "date",
       "minimum": "1900-01-01"
