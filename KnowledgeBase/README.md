@@ -33,8 +33,15 @@ It is not shown on historical revisions.
 
 Person and Organization pages show Ownerships from incoming `OwnershipLink` Relations, with links to
 the other party and the Ownership Link. Organization pages separate Owners from owned Organizations.
-The existing `Ownerships` Statement is unchanged. Up to 50 referencing Subjects are checked, so the
-section may be incomplete; it is not shown on historical revisions.
+Use **Add owned Organization** or **Add owner** to search for a party and create an Ownership Link.
+Add owners one at a time; the link's details page allows its percentage, dates and details to be edited.
+An owner may be a Person or an Organization. Up to 50 referencing Subjects are checked, so the section
+may be incomplete; it is not shown on historical revisions.
+
+The Person and Organization Schemas no longer define `Ownerships`. Updating an existing wiki's Schemas
+does not delete old `Ownerships` Statements; the section uses the Relations on the Ownership Links instead.
+Update those Schema pages separately on existing wikis: `make import-knowledge-base` updates the site
+JavaScript but not Schemas.
 
 Run `make knowledge-base` to start the Docker stack and seed an uninitialized wiki. The first run on
 an existing demo wiki replaces the Main Page and matching Schemas and seed Subjects, and deletes

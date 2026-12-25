@@ -81,7 +81,6 @@ test( 'Acme and John Doe share a valid Employment Link', () => {
 	assert.equal( person.statements.Employments.value[ 0 ].target, employmentPage.mainSubject );
 	assert.equal( organization.statements.Employments.value[ 0 ].target, employmentPage.mainSubject );
 	const definitions = read( 'Schema', 'Organization.json' ).propertyDefinitions;
-	assert.equal( definitions.Ownerships.required, undefined );
 	assert.equal( definitions.Managements.required, undefined );
 } );
 

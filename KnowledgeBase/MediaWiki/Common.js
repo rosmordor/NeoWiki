@@ -67,7 +67,7 @@ mw.loader.using( 'mediawiki.util' ).then( function () {
 	} );
 } );
 
-mw.loader.using( 'mediawiki.util' ).then( function () {
+mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 	mw.hook( 'wikipage.content' ).add( function () {
 		const root = document.getElementById( 'ext-neowiki-main-subject' ) ||
 			document.getElementById( 'ext-neowiki-subject' );
@@ -314,32 +314,244 @@ mw.loader.using( 'mediawiki.util' ).then( function () {
 				} );
 		}
 
-		function ownershipGroup( headingText, rows, parties ) {
+		function ownershipCreator( kind, subjectSchema, close ) {
+			const form = document.createElement( 'div' );
+			const typeLabel = document.createElement( 'label' );
+			const type = document.createElement( 'select' );
+			const searchLabel = document.createElement( 'label' );
+			const query = document.createElement( 'input' );
+			const search = document.createElement( 'button' );
+			const resultsLabel = document.createElement( 'label' );
+			const results = document.createElement( 'select' );
+			const save = document.createElement( 'button' );
+			const cancel = document.createElement( 'button' );
+			const status = message( '' );
+			let found = new Set();
+			let searching = false;
+			let saving = false;
+
+			typeLabel.textContent = 'Owner type: ';
+			for ( const name of [ 'Person', 'Organization' ] ) {
+				const option = document.createElement( 'option' );
+				option.value = name;
+				option.textContent = name;
+				type.append( option );
+			}
+			type.value = kind === 'owner' ? 'Person' : 'Organization';
+			type.dataset.ownershipControl = 'owner-type';
+			typeLabel.append( type );
+			typeLabel.hidden = kind !== 'owner';
+			searchLabel.textContent = kind === 'owner' ? 'Find owner: ' : 'Find Organization: ';
+			query.type = 'search';
+			searchLabel.append( query );
+			search.type = 'button';
+			search.textContent = 'Search';
+			search.dataset.ownershipControl = 'search';
+			resultsLabel.textContent = 'Select a Subject: ';
+			results.dataset.ownershipControl = 'results';
+			resultsLabel.append( results );
+			save.type = 'button';
+			save.textContent = 'Create Ownership Link';
+			save.dataset.ownershipControl = 'save';
+			save.disabled = true;
+			cancel.type = 'button';
+			cancel.textContent = 'Cancel';
+			cancel.dataset.ownershipControl = 'cancel';
+			cancel.addEventListener( 'click', close );
+			status.dataset.ownershipControl = 'status';
+			status.setAttribute( 'role', 'status' );
+			form.append( typeLabel, searchLabel, search, resultsLabel, save, cancel, status );
+
+			function clearResults() {
+				found = new Set();
+				results.replaceChildren();
+				save.disabled = true;
+			}
+
+			type.addEventListener( 'change', clearResults );
+			query.addEventListener( 'input', clearResults );
+			results.addEventListener( 'change', function () {
+				save.disabled = !found.has( results.value );
+			} );
+			search.addEventListener( 'click', function () {
+				if ( searching || saving ) {
+					return Promise.resolve();
+				}
+				searching = true;
+				search.disabled = true;
+				query.disabled = true;
+				type.disabled = true;
+				cancel.disabled = true;
+				clearResults();
+				status.textContent = 'Searching...';
+				const params = new URLSearchParams( {
+					schema: type.value, search: query.value.trim(), sort: 'name', direction: 'asc', limit: '50'
+				} );
+				return fetch( mw.config.get( 'wgScriptPath' ) + '/rest.php/neowiki/v0/subjects?' + params )
+					.then( function ( response ) {
+						if ( !response.ok ) {
+							throw new Error( 'HTTP ' + response.status );
+						}
+						return response.json();
+					} )
+					.then( function ( result ) {
+						if ( !Array.isArray( result.subjects ) ) {
+							throw new Error( 'Invalid Subject search response' );
+						}
+						const placeholder = document.createElement( 'option' );
+						placeholder.value = '';
+						placeholder.textContent = 'Select a Subject';
+						results.append( placeholder );
+						for ( const subject of result.subjects ) {
+							if ( typeof subject.id !== 'string' || typeof subject.displayName !== 'string' ) {
+								throw new Error( 'Invalid Subject search result' );
+							}
+							const option = document.createElement( 'option' );
+							option.value = subject.id;
+							option.textContent = ( subject.displayNameIsGenerated ? '(' + subject.id + ')' :
+								subject.displayName ) + ' — ' + subject.id;
+							found.add( subject.id );
+							results.append( option );
+						}
+						results.value = '';
+						status.textContent = found.size === 0 ? 'No Subjects found.' :
+							( result.nextCursor ? 'More results may exist; refine your search.' : '' );
+					} )
+					.catch( function ( error ) {
+						console.error( 'Could not search Subjects:', error );
+						clearResults();
+						status.textContent = 'Could not search Subjects. Please try again.';
+					} )
+					.finally( function () {
+						searching = false;
+						search.disabled = false;
+						query.disabled = false;
+						type.disabled = false;
+						cancel.disabled = false;
+					} );
+			} );
+			save.addEventListener( 'click', function () {
+				if ( saving || !found.has( results.value ) ) {
+					return Promise.resolve();
+				}
+				const selected = results.value;
+				const owner = kind === 'owner' ? selected : subjectId;
+				const organization = kind === 'owner' ? subjectId : selected;
+				const payload = {
+					schema: 'OwnershipLink',
+					statements: {
+						Owner: { propertyType: 'relation', value: [ { target: owner } ] },
+						Organization: { propertyType: 'relation', value: [ { target: organization } ] }
+					}
+				};
+				saving = true;
+				save.disabled = true;
+				search.disabled = true;
+				type.disabled = true;
+				query.disabled = true;
+				results.disabled = true;
+				cancel.disabled = true;
+				status.textContent = 'Creating Ownership Link...';
+				function send() {
+					return fetch( mw.config.get( 'wgScriptPath' ) + '/rest.php/neowiki/v0/subjects', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': mw.user.tokens.get( 'csrfToken' ) },
+						body: JSON.stringify( payload )
+					} );
+				}
+				return send()
+					.then( function ( response ) {
+						if ( response.status !== 403 ) {
+							return response;
+						}
+						return new mw.Api().get( { action: 'query', meta: 'tokens', format: 'json' } )
+							.then( function ( tokens ) {
+								const token = tokens && tokens.query && tokens.query.tokens && tokens.query.tokens.csrftoken;
+								if ( !token ) {
+									return response;
+								}
+								mw.user.tokens.set( 'csrfToken', token );
+								return send();
+							} );
+					} )
+					.then( function ( response ) {
+						return response.json().then( function ( body ) {
+							if ( !response.ok ) {
+								throw new Error( body.message || 'HTTP ' + response.status );
+							}
+							if ( !body.subject || typeof body.subject.id !== 'string' ) {
+								throw new Error( 'Invalid create response' );
+							}
+							return body.subject.id;
+						} );
+					} )
+					.then( function ( id ) {
+						return loadOwnerships( { schema: subjectSchema }, generation ).then( function () {
+							const confirmation = message( 'Ownership Link created. ' );
+							const details = document.createElement( 'a' );
+							details.href = mw.util.getUrl( 'Special:Subject/' + id );
+							details.textContent = 'Edit ownership details';
+							confirmation.append( details );
+							ownershipSection.append( confirmation );
+						} );
+					} )
+					.catch( function ( error ) {
+						console.error( 'Could not create Ownership Link:', error );
+						status.textContent = 'Could not confirm Ownership Link creation: ' + error.message +
+							'. Check existing links before retrying.';
+					} )
+					.finally( function () {
+						saving = false;
+						save.disabled = !found.has( results.value );
+						search.disabled = false;
+						type.disabled = false;
+						query.disabled = false;
+						results.disabled = false;
+						cancel.disabled = false;
+					} );
+			} );
+			return form;
+		}
+
+		function ownershipGroup( headingText, rows, parties, kind, subjectSchema ) {
 			const group = document.createElement( 'div' );
 			const heading = document.createElement( 'h3' );
 			heading.textContent = headingText;
 			group.append( heading );
 			if ( rows.length === 0 ) {
 				group.append( message( 'None found among the checked references.' ) );
-				return group;
+			} else {
+				const list = document.createElement( 'ul' );
+				rows.sort( ( first, second ) => collator.compare( parties.get( first.partyId ).name, parties.get( second.partyId ).name ) ||
+					collator.compare( first.linkId, second.linkId ) );
+				rows.forEach( function ( row ) {
+					const item = document.createElement( 'li' );
+					const party = document.createElement( 'a' );
+					party.href = mw.util.getUrl( 'Special:Subject/' + row.partyId );
+					party.textContent = parties.get( row.partyId ).name;
+					const separator = document.createElement( 'span' );
+					separator.textContent = ' — ';
+					const details = document.createElement( 'a' );
+					details.href = mw.util.getUrl( 'Special:Subject/' + row.linkId );
+					details.textContent = 'Ownership details';
+					item.append( party, separator, details );
+					list.append( item );
+				} );
+				group.append( list );
 			}
-			const list = document.createElement( 'ul' );
-			rows.sort( ( first, second ) => collator.compare( parties.get( first.partyId ).name, parties.get( second.partyId ).name ) ||
-				collator.compare( first.linkId, second.linkId ) );
-			rows.forEach( function ( row ) {
-				const item = document.createElement( 'li' );
-				const party = document.createElement( 'a' );
-				party.href = mw.util.getUrl( 'Special:Subject/' + row.partyId );
-				party.textContent = parties.get( row.partyId ).name;
-				const separator = document.createElement( 'span' );
-				separator.textContent = ' — ';
-				const details = document.createElement( 'a' );
-				details.href = mw.util.getUrl( 'Special:Subject/' + row.linkId );
-				details.textContent = 'Ownership details';
-				item.append( party, separator, details );
-				list.append( item );
+			const add = document.createElement( 'button' );
+			add.type = 'button';
+			add.textContent = kind === 'owner' ? 'Add owner' : 'Add owned Organization';
+			add.dataset.ownershipControl = kind === 'owner' ? 'add-owner' : 'add-owned';
+			add.addEventListener( 'click', function () {
+				add.disabled = true;
+				const form = ownershipCreator( kind, subjectSchema, function () {
+					group.removeChild( form );
+					add.disabled = false;
+				} );
+				group.append( form );
 			} );
-			group.append( list );
+			group.append( add );
 			return group;
 		}
 
@@ -364,9 +576,9 @@ mw.loader.using( 'mediawiki.util' ).then( function () {
 					}
 					const content = [ message( 'Up to 50 referencing Subjects are checked; results may be incomplete.' ) ];
 					if ( subject.schema === 'Organization' ) {
-						content.push( ownershipGroup( 'Owners', result.rows.owners, result.parties ) );
+						content.push( ownershipGroup( 'Owners', result.rows.owners, result.parties, 'owner', subject.schema ) );
 					}
-					content.push( ownershipGroup( 'Owned organizations', result.rows.owned, result.parties ) );
+					content.push( ownershipGroup( 'Owned organizations', result.rows.owned, result.parties, 'owned', subject.schema ) );
 					showOwnerships( ...content );
 				} )
 				.catch( function ( error ) {

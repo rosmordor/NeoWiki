@@ -8,8 +8,11 @@ function element( tag ) {
 		tag,
 		dataset: {},
 		children: [],
+		value: '',
 		append( ...children ) { this.children.push( ...children ); },
+		removeChild( child ) { this.children.splice( this.children.indexOf( child ), 1 ); },
 		replaceChildren( ...children ) { this.children = children; },
+		setAttribute( name, value ) { this[ name ] = value; },
 		addEventListener( event, callback ) { this[ event ] = callback; },
 		after( child ) {
 			child.nextElementSibling = this.nextElementSibling;
@@ -37,9 +40,11 @@ async function setup( subjects, id, options = {} ) {
 	root.querySelector = ( selector ) => selector === '.ext-neowiki-subject-page__subject' ? root.subjectList : null;
 	root.dataset.mwNeowikiSubjectId = id;
 	const requests = [];
+	let writeCount = 0;
+	let token = 'test-token';
 	let observer;
 	const context = {
-		URLSearchParams, Intl, setTimeout, clearTimeout,
+		URL, URLSearchParams, Intl, setTimeout, clearTimeout,
 		console: { error() {} },
 		document: {
 			getElementById: ( name ) => name === 'ext-neowiki-main-subject' ? root : null,
@@ -54,10 +59,35 @@ async function setup( subjects, id, options = {} ) {
 			loader: { using: () => Promise.resolve() },
 			hook: () => ( { add: ( callback ) => callback() } ),
 			config: { get: ( key ) => key === 'wgScriptPath' ? '/w' : options[ key ] ?? null },
+			user: { tokens: { get: () => token, set: ( name, value ) => { token = value; } } },
+			Api: class {
+				async get() { return { query: { tokens: { csrftoken: 'fresh-token' } } }; }
+			},
 			util: { getUrl: ( title ) => '/wiki/' + title }
 		},
-		fetch: async ( url ) => {
+		fetch: async ( url, config ) => {
 			requests.push( url );
+			if ( config?.method === 'POST' ) {
+				options.writes?.push( JSON.parse( config.body ) );
+				options.tokens?.push( config.headers[ 'X-CSRF-TOKEN' ] );
+				writeCount++;
+				if ( options.failWrite || writeCount <= ( options.failWrites ?? 0 ) ) {
+					return { ok: false, status: 403, json: async () => ( { message: 'Permission denied' } ) };
+				}
+				return { ok: true, json: async () => ( { subject: { id: 'new-link' } } ) };
+			}
+			if ( url.includes( '/subjects?' ) ) {
+				const params = new URL( url, 'https://wiki.example' ).searchParams;
+				return {
+					ok: true,
+					json: async () => ( {
+						subjects: Object.entries( subjects )
+							.filter( ( [ , subject ] ) => subject.schema === params.get( 'schema' ) )
+							.map( ( [ subjectId, subject ] ) => ( { id: subjectId, ...subject } ) ),
+						nextCursor: null
+					} )
+				};
+			}
 			const match = url.match( /\/subject\/([^/?]+)/ );
 			const subjectId = decodeURIComponent( match[ 1 ] );
 			if ( url.includes( '/referencingSubjects' ) ) {
@@ -85,6 +115,128 @@ async function setup( subjects, id, options = {} ) {
 		{ type: 'childList', target: root, addedNodes: [ element( 'div' ) ], removedNodes: [] }
 	] ) };
 }
+
+function find( node, predicate ) {
+	if ( predicate( node ) ) {
+		return node;
+	}
+	for ( const child of node.children ) {
+		const result = find( child, predicate );
+		if ( result ) {
+			return result;
+		}
+	}
+	return undefined;
+}
+
+function control( node, name ) {
+	const result = find( node, ( child ) => child.dataset?.ownershipControl === name );
+	assert.ok( result, name + ' control exists' );
+	return result;
+}
+
+test( 'creates an Ownership Link from the Person page with the selected Organization', async () => {
+	const writes = [];
+	const { root } = await setup( {
+		person: named( 'Person', 'Doe John' ),
+		org: named( 'Organization', 'Acme Ltd' )
+	}, 'person', { writes } );
+	const section = ownershipSection( root );
+	control( section, 'add-owned' ).click();
+	await control( section, 'search' ).click();
+	control( section, 'results' ).value = 'org';
+	control( section, 'results' ).change();
+	assert.equal( control( section, 'save' ).disabled, false );
+	await control( section, 'save' ).click();
+	assert.deepEqual( writes[ 0 ].statements, {
+		Owner: { propertyType: 'relation', value: [ { target: 'person' } ] },
+		Organization: { propertyType: 'relation', value: [ { target: 'org' } ] }
+	} );
+	assert.equal( writes[ 0 ].schema, 'OwnershipLink' );
+} );
+
+test( 'creates an Ownership Link from the Organization page with the selected Person', async () => {
+	const writes = [];
+	const { root } = await setup( {
+		person: named( 'Person', 'Doe John' ),
+		org: named( 'Organization', 'Acme Ltd' )
+	}, 'org', { writes } );
+	const section = ownershipSection( root );
+	control( section, 'add-owner' ).click();
+	await control( section, 'search' ).click();
+	control( section, 'results' ).value = 'person';
+	control( section, 'results' ).change();
+	await control( section, 'save' ).click();
+	assert.equal( writes[ 0 ].statements.Owner.value[ 0 ].target, 'person' );
+	assert.equal( writes[ 0 ].statements.Organization.value[ 0 ].target, 'org' );
+} );
+
+test( 'reports a failed Ownership Link creation and keeps the form available', async () => {
+	const { root } = await setup( {
+		person: named( 'Person', 'Doe John' ),
+		org: named( 'Organization', 'Acme Ltd' )
+	}, 'person', { failWrite: true } );
+	const section = ownershipSection( root );
+	control( section, 'add-owned' ).click();
+	await control( section, 'search' ).click();
+	control( section, 'results' ).value = 'org';
+	control( section, 'results' ).change();
+	await control( section, 'save' ).click();
+	assert.match( control( section, 'status' ).textContent, /permission denied/i );
+	assert.equal( control( section, 'save' ).disabled, false );
+} );
+
+test( 'can cancel ownership creation and reopen the form', async () => {
+	const { root } = await setup( { person: named( 'Person', 'Doe John' ) }, 'person' );
+	const section = ownershipSection( root );
+	const add = control( section, 'add-owned' );
+	add.click();
+	control( section, 'cancel' ).click();
+	assert.equal( add.disabled, false );
+	assert.equal( find( section, ( child ) => child.dataset?.ownershipControl === 'search' ), undefined );
+	add.click();
+	assert.ok( control( section, 'search' ) );
+} );
+
+test( 'refreshes an expired CSRF token before retrying a refused creation', async () => {
+	const tokens = [];
+	const { root } = await setup( {
+		person: named( 'Person', 'Doe John' ),
+		org: named( 'Organization', 'Acme Ltd' )
+	}, 'person', { failWrites: 1, tokens } );
+	const section = ownershipSection( root );
+	control( section, 'add-owned' ).click();
+	await control( section, 'search' ).click();
+	control( section, 'results' ).value = 'org';
+	control( section, 'results' ).change();
+	await control( section, 'save' ).click();
+	assert.deepEqual( tokens, [ 'test-token', 'fresh-token' ] );
+} );
+
+test( 'can create an Ownership Link with an Organization as owner', async () => {
+	const writes = [];
+	const { root } = await setup( {
+		owned: named( 'Organization', 'Acme Ltd' ),
+		owner: named( 'Organization', 'Parent Ltd' )
+	}, 'owned', { writes } );
+	const section = ownershipSection( root );
+	control( section, 'add-owner' ).click();
+	control( section, 'owner-type' ).value = 'Organization';
+	control( section, 'owner-type' ).change();
+	await control( section, 'search' ).click();
+	control( section, 'results' ).value = 'owner';
+	control( section, 'results' ).change();
+	await control( section, 'save' ).click();
+	assert.equal( writes[ 0 ].statements.Owner.value[ 0 ].target, 'owner' );
+	assert.equal( writes[ 0 ].statements.Organization.value[ 0 ].target, 'owned' );
+} );
+
+test( 'Person and Organization Schemas no longer define Ownerships', () => {
+	for ( const schema of [ 'Person', 'Organization' ] ) {
+		const data = JSON.parse( fs.readFileSync( 'KnowledgeBase/Schema/' + schema + '.json', 'utf8' ) );
+		assert.equal( data.propertyDefinitions.Ownerships, undefined );
+	}
+} );
 
 function ownershipSection( root ) {
 	let section = root.subjectList.nextElementSibling;

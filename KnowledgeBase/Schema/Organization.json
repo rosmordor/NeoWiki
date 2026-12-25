@@ -58,13 +58,6 @@
       ],
       "multiple": true
     },
-    "Ownerships": {
-      "type": "relation",
-      "targetSchemas": [
-        "OwnershipLink"
-      ],
-      "multiple": true
-    },
     "Managements": {
       "type": "relation",
       "targetSchemas": [
