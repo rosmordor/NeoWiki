@@ -37,12 +37,24 @@
       "minimum": "1900-01-01"
     },
     "Phones": {
-      "type": "text",
-      "multiple": true
+      "type": "relation",
+      "targetSchemas": [
+        "PhoneNumber"
+      ],
+      "multiple": true,
+      "uniqueItems": {
+        "severity": "error"
+      }
     },
-    "Emails": {
-      "type": "text",
-      "multiple": true
+    "Email addresses": {
+      "type": "relation",
+      "targetSchemas": [
+        "EmailAddress"
+      ],
+      "multiple": true,
+      "uniqueItems": {
+        "severity": "error"
+      }
     },
     "Web links": {
       "type": "url",
