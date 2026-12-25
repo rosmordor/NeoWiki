@@ -249,6 +249,8 @@ describe( 'SchemaSerializer', () => {
 						type: 'text',
 						description: '',
 						required: false,
+						multiple: false,
+						uniqueItems: false,
 						pattern: { value: '^[0-9]+$', severity: 'error' },
 					},
 				},
