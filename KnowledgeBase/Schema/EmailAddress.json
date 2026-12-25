@@ -1,0 +1,13 @@
+{
+  "description": "Email address",
+  "propertyDefinitions": {
+    "Email address": {
+      "type": "text",
+      "required": { "severity": "error" },
+      "pattern": {
+        "value": "^(?=.{1,254}$)(?=[^@]{1,64}@)[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$",
+        "severity": "error"
+      }
+    }
+  }
+}

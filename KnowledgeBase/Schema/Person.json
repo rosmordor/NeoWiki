@@ -43,9 +43,15 @@
         "severity": "error"
       }
     },
-    "Emails": {
-      "type": "text",
-      "multiple": true
+    "Email addresses": {
+      "type": "relation",
+      "targetSchemas": [
+        "EmailAddress"
+      ],
+      "multiple": true,
+      "uniqueItems": {
+        "severity": "error"
+      }
     },
     "Web links": {
       "type": "url",
