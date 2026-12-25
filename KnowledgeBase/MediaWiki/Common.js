@@ -81,16 +81,21 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 		const subjectId = root.dataset.mwNeowikiSubjectId;
 		const base = mw.config.get( 'wgScriptPath' ) + '/rest.php/neowiki/v0/subject/';
 		const collator = new Intl.Collator( undefined, { sensitivity: 'base', numeric: true } );
-		let section = null;
+		const employment = {
+			section: null, heading: 'Employments', schema: 'EmploymentLink', linkName: 'Employment Link',
+			actor: 'Employee', target: 'Employer', actorSchemas: [ 'Person' ], actorGroup: 'Employees',
+			targetGroup: 'Employers', actorLabel: 'employee', targetLabel: 'employer', control: 'employmentControl',
+			addActor: 'add-employee', addTarget: 'add-employer', details: 'Employment details', editDetails: 'Edit employment details'
+		};
 		const ownership = {
 			section: null, heading: 'Ownerships', schema: 'OwnershipLink', linkName: 'Ownership Link', actor: 'Owner',
-			actorSchemas: [ 'Person', 'Organization' ], actorGroup: 'Owners', targetGroup: 'Owned organizations',
+			target: 'Organization', actorSchemas: [ 'Person', 'Organization' ], actorGroup: 'Owners', targetGroup: 'Owned organizations',
 			actorLabel: 'owner', targetLabel: 'owned Organization', control: 'ownershipControl',
 			addActor: 'add-owner', addTarget: 'add-owned', details: 'Ownership details', editDetails: 'Edit ownership details'
 		};
 		const management = {
 			section: null, heading: 'Managements', schema: 'ManagementLink', linkName: 'Management Link', actor: 'Manager',
-			actorSchemas: [ 'Person' ], actorGroup: 'Managers', targetGroup: 'Managed organizations',
+			target: 'Organization', actorSchemas: [ 'Person' ], actorGroup: 'Managers', targetGroup: 'Managed organizations',
 			actorLabel: 'manager', targetLabel: 'managed Organization', control: 'managementControl',
 			addActor: 'add-manager', addTarget: 'add-managed', details: 'Management details', editDetails: 'Edit management details'
 		};
@@ -99,10 +104,10 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 
 		function placeSection() {
 			const anchor = root.querySelector( '.ext-neowiki-subject-page__subject' ) || root;
-			if ( section !== null && anchor.nextElementSibling !== section ) {
-				anchor.after( section );
+			if ( employment.section !== null && anchor.nextElementSibling !== employment.section ) {
+				anchor.after( employment.section );
 			}
-			const ownershipAnchor = section || anchor;
+			const ownershipAnchor = employment.section || anchor;
 			if ( ownership.section !== null && ownershipAnchor.nextElementSibling !== ownership.section ) {
 				ownershipAnchor.after( ownership.section );
 			}
@@ -110,17 +115,6 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 			if ( management.section !== null && managementAnchor.nextElementSibling !== management.section ) {
 				managementAnchor.after( management.section );
 			}
-		}
-
-		function show( content ) {
-			if ( section === null ) {
-				section = document.createElement( 'section' );
-				const heading = document.createElement( 'h2' );
-				heading.textContent = 'Employees';
-				section.append( heading );
-				placeSection();
-			}
-			section.replaceChildren( section.children[ 0 ], content );
 		}
 
 		function message( text ) {
@@ -193,7 +187,7 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 				.then( function () { return people; } );
 		}
 
-		function renderPeople( people ) {
+		function renderPeople( people, rows ) {
 			people.sort( ( a, b ) => {
 				if ( ( a.initial === '#' ) !== ( b.initial === '#' ) ) {
 					return a.initial === '#' ? 1 : -1;
@@ -223,35 +217,42 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 				link.href = mw.util.getUrl( 'Special:Subject/' + person.id );
 				link.textContent = person.name;
 				item.append( link );
+				rows.filter( ( row ) => row.partyId === person.id )
+					.sort( ( first, second ) => collator.compare( first.linkId, second.linkId ) )
+					.forEach( function ( row ) {
+						const separator = document.createElement( 'span' );
+						separator.textContent = ' — ';
+						const details = document.createElement( 'a' );
+						details.href = mw.util.getUrl( 'Special:Subject/' + row.linkId );
+						details.textContent = employment.details;
+						item.append( separator, details );
+					} );
 				list.append( item );
 			} );
 			return content;
 		}
 
-		function loadEmployees( organization, bundle, version ) {
-			return Promise.resolve().then( function () {
-				const employeeIds = new Set();
-				for ( const id of targets( organization, 'Employments' ) ) {
-					const employment = bundle.subjects[ id ];
-					if ( !employment || employment.schema !== 'EmploymentLink' ||
-						!targets( employment, 'Employer' ).includes( subjectId ) ) {
-						throw new Error( 'Invalid or missing Employment Link: ' + id );
-					}
-					const employees = targets( employment, 'Employee' );
-					if ( employees.length !== 1 ) {
-						throw new Error( 'Employment Link must have one Employee: ' + id );
-					}
-					employeeIds.add( employees[ 0 ] );
-				}
-				return fetchPeople( Array.from( employeeIds ) );
-			} ).then( function ( people ) {
+		function loadEmployments( subject, version, references ) {
+			if ( subject.schema !== 'Organization' ) {
+				return loadRelations( subject, version, employment, references );
+			}
+			return ( references || fetchReferences() ).then( function ( entries ) {
+				const rows = relationRows( entries, employment ).actors;
+				return fetchPeople( Array.from( new Set( rows.map( ( row ) => row.partyId ) ) ) )
+					.then( ( people ) => ( { people, rows } ) );
+			} ).then( function ( result ) {
 				if ( version === generation ) {
-					show( people.length ? renderPeople( people ) : message( 'No employees listed.' ) );
+					showRelations(
+						employment,
+						message( 'Up to 50 referencing Subjects are checked; results may be incomplete.' ),
+						result.people.length ? renderPeople( result.people, result.rows ) : message( 'No employees found among the checked references.' ),
+						addRelationButton( 'actor', subject.schema, employment, employment.section )
+					);
 				}
 			} ).catch( function ( error ) {
 				console.error( 'Could not load employees:', error );
 				if ( version === generation ) {
-					show( message( 'Could not load employees. Reload the page to try again.' ) );
+					showRelations( employment, message( 'Could not load employees. Reload the page to try again.' ) );
 				}
 			} );
 		}
@@ -277,16 +278,16 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 				if ( !Array.isArray( entry.propertyNames ) ) {
 					throw new Error( 'Invalid referencing Subject' );
 				}
-				if ( !entry.propertyNames.includes( config.actor ) && !entry.propertyNames.includes( 'Organization' ) ) {
+				if ( !entry.propertyNames.includes( config.actor ) && !entry.propertyNames.includes( config.target ) ) {
 					continue;
 				}
 				if ( typeof link.id !== 'string' || !link.statements ) {
 					throw new Error( 'Invalid ' + config.schema );
 				}
 				const actors = targets( link, config.actor );
-				const organizations = targets( link, 'Organization' );
+				const organizations = targets( link, config.target );
 				if ( actors.length !== 1 || organizations.length !== 1 ) {
-					throw new Error( config.schema + ' must have one ' + config.actor + ' and one Organization: ' + link.id );
+					throw new Error( config.schema + ' must have one ' + config.actor + ' and one ' + config.target + ': ' + link.id );
 				}
 				if ( organizations[ 0 ] === subjectId ) {
 					rows.actors.push( { partyId: actors[ 0 ], linkId: link.id } );
@@ -457,11 +458,10 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 				const organization = kind === 'actor' ? subjectId : selected;
 				const payload = {
 					schema: config.schema,
-					statements: {
-						Organization: { propertyType: 'relation', value: [ { target: organization } ] }
-					}
+					statements: {}
 				};
 				payload.statements[ config.actor ] = { propertyType: 'relation', value: [ { target: actor } ] };
+				payload.statements[ config.target ] = { propertyType: 'relation', value: [ { target: organization } ] };
 				saving = true;
 				save.disabled = true;
 				search.disabled = true;
@@ -504,7 +504,10 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 						} );
 					} )
 					.then( function ( id ) {
-						return loadRelations( { schema: subjectSchema }, generation, config ).then( function () {
+						const subject = { schema: subjectSchema };
+						const refresh = config === employment ?
+							loadEmployments( subject, generation ) : loadRelations( subject, generation, config );
+						return refresh.then( function () {
 							const confirmation = message( config.linkName + ' created. ' );
 							const details = document.createElement( 'a' );
 							details.href = mw.util.getUrl( 'Special:Subject/' + id );
@@ -529,6 +532,22 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 					} );
 			} );
 			return form;
+		}
+
+		function addRelationButton( kind, subjectSchema, config, parent ) {
+			const add = document.createElement( 'button' );
+			add.type = 'button';
+			add.textContent = 'Add ' + ( kind === 'actor' ? config.actorLabel : config.targetLabel );
+			add.dataset[ config.control ] = kind === 'actor' ? config.addActor : config.addTarget;
+			add.addEventListener( 'click', function () {
+				add.disabled = true;
+				const form = relationCreator( kind, subjectSchema, config, function () {
+					parent.removeChild( form );
+					add.disabled = false;
+				} );
+				parent.append( form );
+			} );
+			return add;
 		}
 
 		function relationGroup( headingText, rows, parties, kind, subjectSchema, config ) {
@@ -557,19 +576,7 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 				} );
 				group.append( list );
 			}
-			const add = document.createElement( 'button' );
-			add.type = 'button';
-			add.textContent = 'Add ' + ( kind === 'actor' ? config.actorLabel : config.targetLabel );
-			add.dataset[ config.control ] = kind === 'actor' ? config.addActor : config.addTarget;
-			add.addEventListener( 'click', function () {
-				add.disabled = true;
-				const form = relationCreator( kind, subjectSchema, config, function () {
-					group.removeChild( form );
-					add.disabled = false;
-				} );
-				group.append( form );
-			} );
-			group.append( add );
+			group.append( addRelationButton( kind, subjectSchema, config, group ) );
 			return group;
 		}
 
@@ -617,13 +624,17 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 		}
 
 		function load( version ) {
-			return fetchSubject( subjectId, true ).then( function ( bundle ) {
+			return fetchSubject( subjectId, false ).then( function ( bundle ) {
 				const subject = bundle.subjects[ subjectId ];
 				if ( subject.schema !== 'Organization' && subject.schema !== 'Person' ) {
 					observer.disconnect();
 					return;
 				}
+				employment.heading = subject.schema === 'Organization' ? 'Employees' : 'Employments';
 				if ( version === generation ) {
+					if ( employment.section === null ) {
+						showRelations( employment, message( 'Loading ' + employment.heading.toLowerCase() + '...' ) );
+					}
 					if ( ownership.section === null ) {
 						showRelations( ownership, message( 'Loading ownerships...' ) );
 					}
@@ -633,19 +644,15 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 				}
 				const references = fetchReferences();
 				const reads = [
+					loadEmployments( subject, version, references ),
 					loadRelations( subject, version, ownership, references ),
 					loadRelations( subject, version, management, references )
 				];
-				if ( subject.schema === 'Organization' ) {
-					if ( section === null && version === generation ) {
-						show( message( 'Loading employees...' ) );
-					}
-					reads.push( loadEmployees( subject, bundle, version ) );
-				}
 				return Promise.all( reads );
 			} ).catch( function ( error ) {
 				console.error( 'Could not load Subject:', error );
 				if ( version === generation ) {
+					showRelations( employment, message( 'Could not load employments. Reload the page to try again.' ) );
 					showRelations( ownership, message( 'Could not load ownerships. Reload the page to try again.' ) );
 					showRelations( management, message( 'Could not load managements. Reload the page to try again.' ) );
 				}
@@ -655,7 +662,7 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 		const observer = new MutationObserver( function ( records ) {
 			placeSection();
 			if ( records.every( function ( record ) {
-				if ( ( section !== null && section.contains( record.target ) ) ||
+				if ( ( employment.section !== null && employment.section.contains( record.target ) ) ||
 					( ownership.section !== null && ownership.section.contains( record.target ) ) ||
 					( management.section !== null && management.section.contains( record.target ) ) ) {
 					return true;
@@ -665,7 +672,7 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 				}
 				const nodes = Array.from( record.addedNodes ).concat( Array.from( record.removedNodes ) );
 				return nodes.length > 0 && nodes.every( ( node ) =>
-					node === section || node === ownership.section || node === management.section );
+					node === employment.section || node === ownership.section || node === management.section );
 			} ) ) {
 				return;
 			}

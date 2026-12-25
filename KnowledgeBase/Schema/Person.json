@@ -62,13 +62,6 @@
     },
     "Details": {
       "type": "text"
-    },
-    "Employments": {
-      "type": "relation",
-      "targetSchemas": [
-        "EmploymentLink"
-      ],
-      "multiple": true
     }
   }
 }

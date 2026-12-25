@@ -22,15 +22,6 @@
           "value": [
             "organization-001"
           ]
-        },
-        "Employments": {
-          "propertyType": "relation",
-          "value": [
-            {
-              "target": "sF3LnEn5bh8y7y6",
-              "id": "rF3LnEn5bpHED4M"
-            }
-          ]
         }
       }
     }

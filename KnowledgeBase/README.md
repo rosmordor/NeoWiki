@@ -26,10 +26,12 @@ For a new Person whose Countries include the seeded Russia Subject, External ID 
 `ru-inn-` plus Registration number. The default stays empty until the number is supplied,
 and stops following it if External ID is edited. Existing Subjects are unchanged.
 
-Organization pages show an alphabetical employee list from their `Employments` Relations after the
-Subject's details and before the reference sections. The original Statement remains visible. The list
-includes every linked Employment, regardless of dates. People without a last name appear under `#`.
-It is not shown on historical revisions.
+Person pages show Employers and Organization pages show an alphabetical Employees list, using incoming
+`EmploymentLink` Relations. Each Employment Link has a separate details link. Use **Add employer** or
+**Add employee** to create a link; its dates, position, percentage and details can be edited on its page.
+The list includes employments regardless of dates; people without a last name appear under `#`.
+Up to 50 referencing Subjects are checked, so results may be incomplete. The sections are not shown on
+historical revisions.
 
 Person and Organization pages show Ownerships from incoming `OwnershipLink` Relations, with links to
 the other party and the Ownership Link. Organization pages separate Owners from owned Organizations.
@@ -43,8 +45,8 @@ page lists managed Organizations; an Organization page lists its Managers. Use *
 or **Add manager** to create a Management Link, then edit its dates and details on the link's page. The
 same lookup limit and historical-revision restriction apply.
 
-The Person and Organization Schemas no longer define `Ownerships` or `Managements`. Updating an existing wiki's
-Schemas does not delete old Statements; the sections use the Relations on the link Subjects instead.
+The Person and Organization Schemas no longer define `Employments`, `Ownerships` or `Managements`. Updating an
+existing wiki's Schemas does not delete old Statements; the sections use the Relations on the link Subjects instead.
 Update those Schema pages separately on existing wikis: `make import-knowledge-base` updates the site
 JavaScript but not Schemas.
 

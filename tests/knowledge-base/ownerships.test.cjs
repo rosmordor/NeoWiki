@@ -42,6 +42,10 @@ function management( manager, organization ) {
 	return { schema: 'ManagementLink', statements: { Manager: relation( manager ), Organization: relation( organization ) } };
 }
 
+function employment( employee, employer ) {
+	return { schema: 'EmploymentLink', statements: { Employee: relation( employee ), Employer: relation( employer ) } };
+}
+
 async function setup( subjects, id, options = {} ) {
 	const root = element( 'div' );
 	root.subjectList = element( 'ul' );
@@ -76,11 +80,15 @@ async function setup( subjects, id, options = {} ) {
 		fetch: async ( url, config ) => {
 			requests.push( url );
 			if ( config?.method === 'POST' ) {
-				options.writes?.push( JSON.parse( config.body ) );
+				const write = JSON.parse( config.body );
+				options.writes?.push( write );
 				options.tokens?.push( config.headers[ 'X-CSRF-TOKEN' ] );
 				writeCount++;
 				if ( options.failWrite || writeCount <= ( options.failWrites ?? 0 ) ) {
 					return { ok: false, status: 403, json: async () => ( { message: 'Permission denied' } ) };
+				}
+				if ( options.persistWrite ) {
+					subjects[ 'new-link' ] = { schema: write.schema, statements: write.statements };
 				}
 				return { ok: true, json: async () => ( { subject: { id: 'new-link' } } ) };
 			}
@@ -157,6 +165,82 @@ function managementSection( root ) {
 	assert.ok( section, 'Managements section exists' );
 	return section;
 }
+
+function employmentControl( node, name ) {
+	const result = find( node, ( child ) => child.dataset?.employmentControl === name );
+	assert.ok( result, name + ' employment control exists' );
+	return result;
+}
+
+test( 'shows a Person’s employers with distinct Employment Link details', async () => {
+	const { root } = await setup( {
+		person: named( 'Person', 'Doe John' ),
+		org: named( 'Organization', 'Acme Ltd' ),
+		job1: employment( 'person', 'org' ),
+		job2: employment( 'person', 'org' )
+	}, 'person' );
+	const section = root.subjectList.nextElementSibling;
+	assert.equal( section.children[ 0 ].textContent, 'Employments' );
+	assert.match( section.children[ 1 ].textContent, /50.*may be incomplete/i );
+	const rows = section.children[ 2 ].children[ 1 ].children;
+	assert.equal( rows.length, 2 );
+	assert.equal( rows[ 0 ].children[ 0 ].textContent, 'Acme Ltd' );
+	assert.equal( rows[ 0 ].children[ 2 ].href, '/wiki/Special:Subject/job1' );
+	assert.equal( rows[ 1 ].children[ 2 ].href, '/wiki/Special:Subject/job2' );
+} );
+
+test( 'creates an Employment Link from either party', async () => {
+	for ( const current of [ 'person', 'org' ] ) {
+		const writes = [];
+		const { root, requests } = await setup( {
+			person: named( 'Person', 'Doe John' ),
+			org: named( 'Organization', 'Acme Ltd' )
+		}, current, { writes, persistWrite: true } );
+		const section = root.subjectList.nextElementSibling;
+		employmentControl( section, current === 'person' ? 'add-employer' : 'add-employee' ).click();
+		await employmentControl( section, 'search' ).click();
+		const searchUrl = requests.find( ( url ) => url.includes( '/subjects?' ) );
+		assert.equal( new URL( searchUrl, 'https://wiki.example' ).searchParams.get( 'schema' ),
+			current === 'person' ? 'Organization' : 'Person' );
+		employmentControl( section, 'results' ).value = current === 'person' ? 'org' : 'person';
+		employmentControl( section, 'results' ).change();
+		await employmentControl( section, 'save' ).click();
+		assert.equal( writes[ 0 ].schema, 'EmploymentLink' );
+		assert.equal( writes[ 0 ].statements.Employee.value[ 0 ].target, 'person' );
+		assert.equal( writes[ 0 ].statements.Employer.value[ 0 ].target, 'org' );
+		const refreshed = root.subjectList.nextElementSibling;
+		const group = current === 'person' ? refreshed.children[ 2 ].children[ 1 ] :
+			refreshed.children[ 2 ].children[ 0 ].children[ 1 ];
+		assert.equal( group.children[ 0 ].children[ 2 ].href, '/wiki/Special:Subject/new-link' );
+	}
+} );
+
+test( 'reports failed Employment Link lookups', async () => {
+	const { root } = await setup( { person: named( 'Person', 'Doe John' ) }, 'person', { failReferences: true } );
+	assert.match( root.subjectList.nextElementSibling.children[ 1 ].textContent, /could not load employments/i );
+} );
+
+test( 'reports failed Employment Link creation and preserves the form', async () => {
+	const { root } = await setup( {
+		person: named( 'Person', 'Doe John' ),
+		org: named( 'Organization', 'Acme Ltd' )
+	}, 'person', { failWrite: true } );
+	const section = root.subjectList.nextElementSibling;
+	employmentControl( section, 'add-employer' ).click();
+	await employmentControl( section, 'search' ).click();
+	employmentControl( section, 'results' ).value = 'org';
+	employmentControl( section, 'results' ).change();
+	await employmentControl( section, 'save' ).click();
+	assert.match( employmentControl( section, 'status' ).textContent, /permission denied/i );
+	assert.equal( employmentControl( section, 'save' ).disabled, false );
+} );
+
+test( 'Person and Organization Schemas no longer define Employments', () => {
+	for ( const schema of [ 'Person', 'Organization' ] ) {
+		const data = JSON.parse( fs.readFileSync( 'KnowledgeBase/Schema/' + schema + '.json', 'utf8' ) );
+		assert.equal( data.propertyDefinitions.Employments, undefined );
+	}
+} );
 
 test( 'shows managed Organizations and separate Management Link details on a Person page', async () => {
 	const { root } = await setup( {

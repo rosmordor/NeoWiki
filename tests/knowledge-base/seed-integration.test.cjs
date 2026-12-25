@@ -55,8 +55,8 @@ test( 'migration replaces demo content while preserving unrelated pages', { skip
 	const job = listing.subjects.find( ( subject ) => subject.displayName === 'John Doe - Acme Ltd' );
 	const orgData = ( await get( '/rest.php/neowiki/v0/subject/' + organization.id ) ).subjects[ organization.id ];
 	const jobData = ( await get( '/rest.php/neowiki/v0/subject/' + job.id ) ).subjects[ job.id ];
-	assert.equal( orgData.statements.Employments.value[ 0 ].target, job.id );
-	assert.equal( person.subjects.sF3L5TKWR4dST2B.statements.Employments.value[ 0 ].target, job.id );
+	assert.equal( orgData.statements.Employments, undefined );
+	assert.equal( person.subjects.sF3L5TKWR4dST2B.statements.Employments, undefined );
 	assert.equal( jobData.statements.Employee.value[ 0 ].target, 'sF3L5TKWR4dST2B' );
 	assert.equal( jobData.statements.Employer.value[ 0 ].target, organization.id );
 	for ( const subject of [ orgData, jobData ] ) {

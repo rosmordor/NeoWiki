@@ -69,7 +69,6 @@ test( 'Acme and John Doe share a valid Employment Link', () => {
 	const personPage = read( 'Subject', 'Person', 'Doe John.json' );
 	const organization = organizationPage.subjects[ organizationPage.mainSubject ];
 	const employment = employmentPage.subjects[ employmentPage.mainSubject ];
-	const person = personPage.subjects[ personPage.mainSubject ];
 	assert.equal( organization.schema, 'Organization' );
 	assert.equal( organization.label, 'Acme Ltd' );
 	assert.deepEqual( organization.statements[ 'External ID' ].value, [ 'organization-001' ] );
@@ -78,8 +77,8 @@ test( 'Acme and John Doe share a valid Employment Link', () => {
 	assert.equal( employment.schema, 'EmploymentLink' );
 	assert.equal( employment.statements.Employee.value[ 0 ].target, personPage.mainSubject );
 	assert.equal( employment.statements.Employer.value[ 0 ].target, organizationPage.mainSubject );
-	assert.equal( person.statements.Employments.value[ 0 ].target, employmentPage.mainSubject );
-	assert.equal( organization.statements.Employments.value[ 0 ].target, employmentPage.mainSubject );
+	assert.equal( personPage.subjects[ personPage.mainSubject ].statements.Employments, undefined );
+	assert.equal( organization.statements.Employments, undefined );
 } );
 
 test( 'deployment waits for QLever before writing the seed', () => {

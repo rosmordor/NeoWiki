@@ -57,13 +57,6 @@
         "Fact"
       ],
       "multiple": true
-    },
-    "Employments": {
-      "type": "relation",
-      "targetSchemas": [
-        "EmploymentLink"
-      ],
-      "multiple": true
     }
   }
 }

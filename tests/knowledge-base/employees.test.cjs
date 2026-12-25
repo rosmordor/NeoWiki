@@ -58,7 +58,15 @@ async function setup( subjects, id = 'org' ) {
 		fetch: async ( url ) => {
 			requests.push( url );
 			if ( url.includes( '/referencingSubjects' ) ) {
-				return { ok: true, json: async () => ( { referencingSubjects: [], truncated: false } ) };
+				const subjectId = decodeURIComponent( url.match( /\/subject\/([^/?]+)/ )[ 1 ] );
+				const referencingSubjects = Object.entries( subjects ).flatMap( ( [ id, subject ] ) => {
+					const propertyNames = Object.entries( subject.statements || {} )
+						.filter( ( [ , statement ] ) => statement.propertyType === 'relation' &&
+							statement.value.some( ( value ) => value.target === subjectId ) )
+						.map( ( [ name ] ) => name );
+					return propertyNames.length ? [ { subject: { id, ...subject }, propertyNames } ] : [];
+				} );
+				return { ok: true, json: async () => ( { referencingSubjects, truncated: false } ) };
 			}
 			const match = url.match( /\/subject\/([^?]+)/ );
 			const subjectId = decodeURIComponent( match[ 1 ] );
@@ -96,7 +104,7 @@ test( 'places employees after the Subject details and before its reference secti
 
 test( 'groups and sorts employees by last name, linking each person once', async () => {
 	const subjects = {
-		org: { schema: 'Organization', statements: { Employments: relation( 'job1', 'job2', 'job3', 'job4' ) } },
+		org: { schema: 'Organization', statements: {} },
 		job1: { schema: 'EmploymentLink', statements: { Employer: relation( 'org' ), Employee: relation( 'john' ) } },
 		job2: { schema: 'EmploymentLink', statements: { Employer: relation( 'org' ), Employee: relation( 'amy' ) } },
 		job3: { schema: 'EmploymentLink', statements: { Employer: relation( 'org' ), Employee: relation( 'john' ) } },
@@ -108,19 +116,23 @@ test( 'groups and sorts employees by last name, linking each person once', async
 	const { root, requests } = await setup( subjects );
 	const section = root.subjectList.nextElementSibling;
 	assert.equal( section.children[ 0 ].textContent, 'Employees' );
-	const groups = section.children[ 1 ].children;
+	assert.match( section.children[ 1 ].textContent, /50.*may be incomplete/i );
+	const groups = section.children[ 2 ].children;
 	assert.deepEqual( groups.map( ( group ) => group.children[ 0 ].textContent ), [ 'A', 'D', '#' ] );
 	assert.equal( groups[ 0 ].children[ 1 ].children[ 0 ].children[ 0 ].textContent, 'Allen Amy' );
 	const john = groups[ 1 ].children[ 1 ].children[ 0 ].children[ 0 ];
 	assert.equal( john.textContent, 'Doe John A.' );
 	assert.equal( john.href, '/wiki/Special:Subject/john' );
+	const johnRow = groups[ 1 ].children[ 1 ].children[ 0 ];
+	assert.equal( johnRow.children[ 2 ].href, '/wiki/Special:Subject/job1' );
+	assert.equal( johnRow.children[ 4 ].href, '/wiki/Special:Subject/job3' );
 	assert.equal( groups[ 2 ].children[ 1 ].children[ 0 ].children[ 0 ].textContent, 'Unknown employee' );
 	assert.equal( requests.filter( ( request ) => request.includes( '/subject/john' ) ).length, 1 );
 } );
 
 test( 'keeps employees with the same initial together when accents sort alike', async () => {
 	const subjects = {
-		org: { schema: 'Organization', statements: { Employments: relation( 'job1', 'job2', 'job3' ) } },
+		org: { schema: 'Organization', statements: {} },
 		job1: { schema: 'EmploymentLink', statements: { Employer: relation( 'org' ), Employee: relation( 'p1' ) } },
 		job2: { schema: 'EmploymentLink', statements: { Employer: relation( 'org' ), Employee: relation( 'p2' ) } },
 		job3: { schema: 'EmploymentLink', statements: { Employer: relation( 'org' ), Employee: relation( 'p3' ) } },
@@ -129,13 +141,13 @@ test( 'keeps employees with the same initial together when accents sort alike', 
 		p3: person( 'C Ábel', 'C', 'Ábel' )
 	};
 	const { root } = await setup( subjects );
-	const headings = root.subjectList.nextElementSibling.children[ 1 ].children.map( ( group ) => group.children[ 0 ].textContent );
+	const headings = root.subjectList.nextElementSibling.children[ 2 ].children.map( ( group ) => group.children[ 0 ].textContent );
 	assert.deepEqual( headings, [ 'A', 'Á' ] );
 } );
 
 test( 'keeps unknown and non-letter initial groups together', async () => {
 	const subjects = {
-		org: { schema: 'Organization', statements: { Employments: relation( 'job1', 'job2', 'job3' ) } },
+		org: { schema: 'Organization', statements: {} },
 		job1: { schema: 'EmploymentLink', statements: { Employer: relation( 'org' ), Employee: relation( 'p1' ) } },
 		job2: { schema: 'EmploymentLink', statements: { Employer: relation( 'org' ), Employee: relation( 'p2' ) } },
 		job3: { schema: 'EmploymentLink', statements: { Employer: relation( 'org' ), Employee: relation( 'p3' ) } },
@@ -144,18 +156,19 @@ test( 'keeps unknown and non-letter initial groups together', async () => {
 		p3: person( 'Unknown employee', '', '' )
 	};
 	const { root } = await setup( subjects );
-	const headings = root.subjectList.nextElementSibling.children[ 1 ].children.map( ( group ) => group.children[ 0 ].textContent );
+	const headings = root.subjectList.nextElementSibling.children[ 2 ].children.map( ( group ) => group.children[ 0 ].textContent );
 	assert.deepEqual( headings, [ 'A', '#' ] );
 } );
 
-test( 'does not add an employee section to other Subjects', async () => {
+test( 'shows Employments instead of Employees on a Person', async () => {
 	const { root } = await setup( { org: person( 'John Doe', 'John', 'Doe' ) } );
-	assert.equal( root.subjectList.nextElementSibling.children[ 0 ].textContent, 'Ownerships' );
+	assert.equal( root.subjectList.nextElementSibling.children[ 0 ].textContent, 'Employments' );
 } );
 
 test( 'reports unavailable employment links rather than showing an incomplete list', async () => {
 	const subjects = {
-		org: { schema: 'Organization', statements: { Employments: relation( 'missing' ) } }
+		org: { schema: 'Organization', statements: {} },
+		broken: { schema: 'EmploymentLink', statements: { Employer: relation( 'org' ) } }
 	};
 	const { root } = await setup( subjects );
 	assert.match( root.subjectList.nextElementSibling.children[ 1 ].textContent, /could not load/i );
@@ -164,15 +177,14 @@ test( 'reports unavailable employment links rather than showing an incomplete li
 test( 'refreshes the list after the Subject view changes', async () => {
 	const subjects = {
 		org: { schema: 'Organization', statements: {} },
-		job: { schema: 'EmploymentLink', statements: { Employer: relation( 'org' ), Employee: relation( 'john' ) } },
 		john: person( 'John Doe', 'John', 'Doe' )
 	};
 	const { root, change } = await setup( subjects );
-	assert.match( root.subjectList.nextElementSibling.children[ 1 ].textContent, /no employees/i );
-	subjects.org.statements.Employments = relation( 'job' );
+	assert.match( root.subjectList.nextElementSibling.children[ 2 ].textContent, /no employees/i );
+	subjects.job = { schema: 'EmploymentLink', statements: { Employer: relation( 'org' ), Employee: relation( 'john' ) } };
 	change();
 	await new Promise( ( resolve ) => setTimeout( resolve, 150 ) );
-	assert.equal( root.subjectList.nextElementSibling.children[ 1 ].children[ 0 ].children[ 0 ].textContent, 'D' );
+	assert.equal( root.subjectList.nextElementSibling.children[ 2 ].children[ 0 ].children[ 0 ].textContent, 'D' );
 } );
 
 test( 'does not reload when either generated section changes', async () => {
