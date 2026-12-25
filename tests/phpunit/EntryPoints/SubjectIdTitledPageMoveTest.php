@@ -70,6 +70,7 @@ class SubjectIdTitledPageMoveTest extends NeoWikiIntegrationTestCase {
 	}
 
 	public function testAPageTitledByItsSubjectsIdCanBeMovedOnAPageFirstWiki(): void {
+		$this->overrideConfigValue( 'NeoWikiSubjectFirst', false );
 		$this->assertStatusGood( $this->moveStatusOf( $this->createPageHoldingTheSubject( self::SUBJECT_ID ) ) );
 	}
 

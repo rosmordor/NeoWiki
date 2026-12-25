@@ -38,6 +38,7 @@ class CreateSubjectPageApiTest extends NeoWikiIntegrationTestCase {
 	protected function setUp(): void {
 		parent::setUp();
 
+		$this->overrideConfigValue( 'NeoWikiSubjectFirst', false );
 		$this->createSchema( self::SCHEMA );
 	}
 

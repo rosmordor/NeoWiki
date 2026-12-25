@@ -65,6 +65,7 @@ class AutoRenderMainSubjectTest extends NeoWikiIntegrationTestCase {
 	}
 
 	public function testAutoRendersMainSubjectAtTheTopOfThePageByDefault(): void {
+		$this->overrideConfigValue( 'NeoWikiSubjectFirst', false );
 		$this->createPageWithMainSubjectAndText();
 
 		$html = $this->renderRequest( [] );
@@ -128,6 +129,7 @@ class AutoRenderMainSubjectTest extends NeoWikiIntegrationTestCase {
 	}
 
 	public function testAPageFirstWikiShowsTheMainSubjectOfAPageWithoutTextAsAnInfobox(): void {
+		$this->overrideConfigValue( 'NeoWikiSubjectFirst', false );
 		$this->createPageWithText( '' );
 
 		$html = $this->renderRequest( [] );
@@ -285,6 +287,7 @@ class AutoRenderMainSubjectTest extends NeoWikiIntegrationTestCase {
 	}
 
 	public function testAPlacementThatDoesNotReachThePageLeavesAutomaticRenderingOn(): void {
+		$this->overrideConfigValue( 'NeoWikiSubjectFirst', false );
 		// PLURAL expands every form and keeps one.
 		$this->createPageWithText( self::PAGE_TEXT . '{{PLURAL:1||{{#main_subject: }}}}' );
 
@@ -292,6 +295,7 @@ class AutoRenderMainSubjectTest extends NeoWikiIntegrationTestCase {
 	}
 
 	public function testMountMarkupInWikitextLeavesAutomaticRenderingOn(): void {
+		$this->overrideConfigValue( 'NeoWikiSubjectFirst', false );
 		$this->createPageWithText( self::PAGE_TEXT . ViewHtmlBuilder::mainSubjectInFullPlaceholderHtml( self::SUBJECT_ID ) );
 
 		$this->assertTrue( $this->showsAnInfobox( $this->renderRequest( [] ) ) );

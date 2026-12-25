@@ -61,10 +61,6 @@ class ResolveSubjectIriApiTest extends NeoWikiIntegrationTestCase {
 		);
 	}
 
-	/**
-	 * NeoWiki ships as a page-first wiki (extension.json), so the hosting page is the shipped browser
-	 * target and the tests of it leave the setting unset. The subject-first tests opt in explicitly.
-	 */
 	private function makeWikiSubjectFirst(): void {
 		$this->overrideConfigValue( 'NeoWikiSubjectFirst', true );
 	}
@@ -91,6 +87,7 @@ class ResolveSubjectIriApiTest extends NeoWikiIntegrationTestCase {
 	}
 
 	public function testAcceptHtmlRedirectsToTheHostingPage(): void {
+		$this->overrideConfigValue( 'NeoWikiSubjectFirst', false );
 		$response = $this->deref( headers: [ 'Accept' => 'text/html' ] );
 
 		$this->assertSame( 303, $response->getStatusCode() );
@@ -98,6 +95,7 @@ class ResolveSubjectIriApiTest extends NeoWikiIntegrationTestCase {
 	}
 
 	public function testWildcardAcceptRedirectsToTheHostingPage(): void {
+		$this->overrideConfigValue( 'NeoWikiSubjectFirst', false );
 		$response = $this->deref( headers: [ 'Accept' => '*/*' ] );
 
 		$this->assertSame( 303, $response->getStatusCode() );
@@ -105,6 +103,7 @@ class ResolveSubjectIriApiTest extends NeoWikiIntegrationTestCase {
 	}
 
 	public function testAbsentAcceptRedirectsToTheHostingPage(): void {
+		$this->overrideConfigValue( 'NeoWikiSubjectFirst', false );
 		$response = $this->deref();
 
 		$this->assertSame( 303, $response->getStatusCode() );

@@ -204,6 +204,7 @@ class SpecialSubjectTest extends NeoWikiIntegrationTestCase {
 	 * A page-first wiki shows a Main Subject on its page as an infobox, without what this page shows.
 	 */
 	public function testAPageFirstWikiShowsAMainSubjectHere(): void {
+		$this->overrideConfigValue( 'NeoWikiSubjectFirst', false );
 		$this->createPageWithSubjects( self::PAGE_NAME, mainSubject: TestSubject::build( id: self::SUBJECT_ID ) );
 
 		$this->assertShownHere( $this->executeWith( self::SUBJECT_ID ) );
@@ -267,6 +268,7 @@ class SpecialSubjectTest extends NeoWikiIntegrationTestCase {
 	 * name the Subject rather than the page showing it.
 	 */
 	public function testTheTitleIsTheSubjectsName(): void {
+		$this->overrideConfigValue( 'NeoWikiSubjectFirst', false );
 		$this->createPageWithSubjects(
 			'SpecialSubjectTest_Company',
 			mainSubject: TestSubject::build( id: self::SUBJECT_ID, label: 'ACME Inc' )
