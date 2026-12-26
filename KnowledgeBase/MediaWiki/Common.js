@@ -99,6 +99,9 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 			actorLabel: 'manager', targetLabel: 'managed Organization', control: 'managementControl',
 			addActor: 'add-manager', addTarget: 'add-managed', details: 'Management details', editDetails: 'Edit management details'
 		};
+		const family = {
+			section: null, heading: 'Family Relationships', actor: 'Person', actorSchemas: [ 'Person' ], expandPage: true
+		};
 		let generation = 0;
 		let timer;
 
@@ -115,6 +118,10 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 			if ( management.section !== null && managementAnchor.nextElementSibling !== management.section ) {
 				managementAnchor.after( management.section );
 			}
+			const familyAnchor = management.section || managementAnchor;
+			if ( family.section !== null && familyAnchor.nextElementSibling !== family.section ) {
+				familyAnchor.after( family.section );
+			}
 		}
 
 		function message( text ) {
@@ -124,7 +131,7 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 		}
 
 		function fetchSubject( id, expand ) {
-			return fetch( base + encodeURIComponent( id ) + ( expand ? '?expand=relations' : '' ) )
+			return fetch( base + encodeURIComponent( id ) + ( expand ? '?expand=' + expand : '' ) )
 				.then( function ( response ) {
 					if ( !response.ok ) {
 						throw new Error( 'HTTP ' + response.status + ' loading Subject ' + id );
@@ -308,7 +315,7 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 					return Promise.resolve();
 				}
 				const id = ids[ next++ ];
-				return fetchSubject( id, false ).then( function ( bundle ) {
+				return fetchSubject( id, config.expandPage ? 'page' : false ).then( function ( bundle ) {
 					const party = bundle.subjects[ id ];
 					if ( ( party.schema !== 'Person' && party.schema !== 'Organization' ) ||
 						typeof party.displayName !== 'string' ) {
@@ -316,7 +323,7 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 					}
 					parties.set( id, {
 						name: party.displayNameIsGenerated ? '(' + id + ')' : party.displayName,
-						schema: party.schema
+						schema: party.schema, pageTitle: party.pageTitle
 					} );
 					return worker();
 				} );
@@ -623,6 +630,102 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 				} );
 		}
 
+		function loadFamilyRelationships( version, references ) {
+			return references.then( function ( entries ) {
+				const rows = [];
+				for ( const entry of entries ) {
+					const link = entry.subject;
+					if ( !link || link.schema !== 'FamilyRelationship' ) {
+						continue;
+					}
+					if ( !Array.isArray( entry.propertyNames ) || !link.statements || typeof link.id !== 'string' ) {
+						throw new Error( 'Invalid FamilyRelationship' );
+					}
+					if ( !entry.propertyNames.includes( 'Person 1' ) && !entry.propertyNames.includes( 'Person 2' ) ) {
+						continue;
+					}
+					const first = targets( link, 'Person 1' );
+					const second = targets( link, 'Person 2' );
+					if ( first.length !== 1 || second.length !== 1 ) {
+						throw new Error( 'FamilyRelationship must have two Persons: ' + link.id );
+					}
+					if ( first[ 0 ] === subjectId && second[ 0 ] !== subjectId ) {
+						rows.push( { partyId: second[ 0 ], linkId: link.id, link: link } );
+					} else if ( second[ 0 ] === subjectId && first[ 0 ] !== subjectId ) {
+						rows.push( { partyId: first[ 0 ], linkId: link.id, link: link } );
+					}
+				}
+				const people = fetchRelationParties( { actors: rows, organizations: [] }, family );
+				const needsOptions = rows.some( ( row ) => {
+					const type = row.link.statements[ 'Relationship type' ];
+					return type && type.propertyType === 'select';
+				} );
+				const options = needsOptions ? fetch( mw.config.get( 'wgScriptPath' ) +
+					'/rest.php/neowiki/v0/schema/FamilyRelationship' ).then( function ( response ) {
+					if ( !response.ok ) {
+						throw new Error( 'HTTP ' + response.status + ' loading FamilyRelationship Schema' );
+					}
+					return response.json();
+				} ).then( function ( result ) {
+					const definition = result.schema && result.schema.propertyDefinitions &&
+						result.schema.propertyDefinitions[ 'Relationship type' ];
+					if ( !definition || definition.type !== 'select' || !Array.isArray( definition.options ) ) {
+						throw new Error( 'Invalid FamilyRelationship Schema' );
+					}
+					return new Map( definition.options.map( ( option ) => [ option.id, option.label ] ) );
+				} ) : Promise.resolve( new Map() );
+				return Promise.all( [ people, options ] ).then( ( values ) =>
+					( { rows: rows, people: values[ 0 ], options: values[ 1 ] } ) );
+			} ).then( function ( result ) {
+				if ( version !== generation ) {
+					return;
+				}
+				const content = [ message( 'Up to 50 referencing Subjects are checked; results may be incomplete.' ) ];
+				if ( result.rows.length === 0 ) {
+					content.push( message( 'No family relationships found among the checked references.' ) );
+				} else {
+					const list = document.createElement( 'ul' );
+					result.rows.sort( ( first, second ) =>
+						collator.compare( result.people.get( first.partyId ).name, result.people.get( second.partyId ).name ) ||
+						collator.compare( first.linkId, second.linkId ) );
+					for ( const row of result.rows ) {
+						const item = document.createElement( 'li' );
+						const person = document.createElement( 'a' );
+						const party = result.people.get( row.partyId );
+						person.href = mw.util.getUrl( party.pageTitle || 'Special:Subject/' + row.partyId );
+						person.textContent = party.name;
+						const fields = [];
+						const type = row.link.statements[ 'Relationship type' ];
+						const value = text( row.link, 'Relationship type' );
+						if ( value && type.propertyType === 'select' ) {
+							fields.push( result.options.get( value ) || 'Unknown relationship type (' + value + ')' );
+						} else if ( value ) {
+							fields.push( value + ' (legacy relationship type)' );
+						} else {
+							fields.push( 'Relationship type unavailable' );
+						}
+						for ( const name of [ 'Start date', 'End date', 'Details' ] ) {
+							const field = text( row.link, name );
+							if ( field ) {
+								fields.push( name + ': ' + field );
+							}
+						}
+						const details = document.createElement( 'span' );
+						details.textContent = ' — ' + fields.join( ' — ' );
+						item.append( person, details );
+						list.append( item );
+					}
+					content.push( list );
+				}
+				showRelations( family, ...content );
+			} ).catch( function ( error ) {
+				console.error( 'Could not load family relationships:', error );
+				if ( version === generation ) {
+					showRelations( family, message( 'Could not load family relationships. Reload the page to try again.' ) );
+				}
+			} );
+		}
+
 		function load( version ) {
 			return fetchSubject( subjectId, false ).then( function ( bundle ) {
 				const subject = bundle.subjects[ subjectId ];
@@ -641,6 +744,9 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 					if ( management.section === null ) {
 						showRelations( management, message( 'Loading managements...' ) );
 					}
+					if ( subject.schema === 'Person' && family.section === null ) {
+						showRelations( family, message( 'Loading family relationships...' ) );
+					}
 				}
 				const references = fetchReferences();
 				const reads = [
@@ -648,6 +754,9 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 					loadRelations( subject, version, ownership, references ),
 					loadRelations( subject, version, management, references )
 				];
+				if ( subject.schema === 'Person' ) {
+					reads.push( loadFamilyRelationships( version, references ) );
+				}
 				return Promise.all( reads );
 			} ).catch( function ( error ) {
 				console.error( 'Could not load Subject:', error );
@@ -664,7 +773,8 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 			if ( records.every( function ( record ) {
 				if ( ( employment.section !== null && employment.section.contains( record.target ) ) ||
 					( ownership.section !== null && ownership.section.contains( record.target ) ) ||
-					( management.section !== null && management.section.contains( record.target ) ) ) {
+					( management.section !== null && management.section.contains( record.target ) ) ||
+					( family.section !== null && family.section.contains( record.target ) ) ) {
 					return true;
 				}
 				if ( record.type !== 'childList' ) {
@@ -672,7 +782,7 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 				}
 				const nodes = Array.from( record.addedNodes ).concat( Array.from( record.removedNodes ) );
 				return nodes.length > 0 && nodes.every( ( node ) =>
-					node === employment.section || node === ownership.section || node === management.section );
+					node === employment.section || node === ownership.section || node === management.section || node === family.section );
 			} ) ) {
 				return;
 			}

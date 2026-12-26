@@ -1,0 +1,43 @@
+{
+  "description": "Family relationship between two persons",
+  "propertyDefinitions": {
+    "Person 1": {
+      "type": "relation",
+      "targetSchemas": [
+        "Person"
+      ],
+      "required": {
+        "severity": "error"
+      }
+    },
+    "Person 2": {
+      "type": "relation",
+      "targetSchemas": [
+        "Person"
+      ],
+      "required": {
+        "severity": "error"
+      }
+    },
+    "Relationship type": {
+      "type": "select",
+      "options": [
+        { "id": "oFamilyRel00001", "label": "Parent-Child" },
+        { "id": "oFamilyRel00002", "label": "Marriage" },
+        { "id": "oFamilyRel00003", "label": "Sibling" }
+      ],
+      "required": {
+        "severity": "error"
+      }
+    },
+    "Start date": {
+      "type": "date"
+    },
+    "End date": {
+      "type": "date"
+    },
+    "Details": {
+      "type": "text"
+    }
+  }
+}

@@ -104,6 +104,14 @@ async function setup( subjects, id, options = {} ) {
 					} )
 				};
 			}
+			if ( url.endsWith( '/schema/FamilyRelationship' ) ) {
+				if ( options.failFamilySchema ) {
+					return { ok: false, status: 500 };
+				}
+				return { ok: true, json: async () => ( { schema: JSON.parse(
+					fs.readFileSync( 'KnowledgeBase/Schema/FamilyRelationship.json', 'utf8' )
+				) } ) };
+			}
 			const match = url.match( /\/subject\/([^/?]+)/ );
 			const subjectId = decodeURIComponent( match[ 1 ] );
 			if ( url.includes( '/referencingSubjects' ) ) {
@@ -127,9 +135,9 @@ async function setup( subjects, id, options = {} ) {
 	};
 	vm.runInNewContext( fs.readFileSync( 'KnowledgeBase/MediaWiki/Common.js', 'utf8' ), context );
 	await new Promise( ( resolve ) => setTimeout( resolve, 30 ) );
-	return { root, requests, change: () => observer( [
+	return { root, requests, change: ( records = [
 		{ type: 'childList', target: root, addedNodes: [ element( 'div' ) ], removedNodes: [] }
-	] ) };
+	] ) => observer( records ) };
 }
 
 function find( node, predicate ) {
@@ -165,6 +173,105 @@ function managementSection( root ) {
 	assert.ok( section, 'Managements section exists' );
 	return section;
 }
+
+function familySection( root ) {
+	let section = root.subjectList.nextElementSibling;
+	while ( section && section.children[ 0 ]?.textContent !== 'Family Relationships' ) {
+		section = section.nextElementSibling;
+	}
+	assert.ok( section, 'Family Relationships section exists' );
+	return section;
+}
+
+function familyRelationship( first, second, statements = {} ) {
+	return { schema: 'FamilyRelationship', statements: {
+		'Person 1': relation( first ), 'Person 2': relation( second ), ...statements
+	} };
+}
+
+test( 'shows family relationships from both sides with Schema labels and available details', async () => {
+	const subjects = {
+		person: { ...named( 'Person', 'Current Person' ), pageTitle: 'People:Current' },
+		alex: { ...named( 'Person', 'Alex' ), pageTitle: 'People:Alex' },
+		beth: { ...named( 'Person', 'Beth' ), pageTitle: 'Beth' },
+		first: familyRelationship( 'person', 'alex', {
+			'Relationship type': { propertyType: 'select', value: [ 'oFamilyRel00002' ] },
+			'Start date': { propertyType: 'date', value: [ '2001-02-03' ] },
+			'End date': { propertyType: 'date', value: [ '2010' ] },
+			Details: { propertyType: 'text', value: [ 'Met abroad' ] }
+		} ),
+		second: familyRelationship( 'beth', 'person', {
+			'Relationship type': { propertyType: 'select', value: [ 'oFamilyRel00003' ] }
+		} )
+	};
+	const { root, requests } = await setup( subjects, 'person' );
+	const section = familySection( root );
+	assert.match( section.children[ 1 ].textContent, /50.*may be incomplete/i );
+	const rows = section.children[ 2 ].children;
+	assert.equal( rows.length, 2 );
+	assert.equal( rows[ 0 ].children[ 0 ].textContent, 'Alex' );
+	assert.equal( rows[ 0 ].children[ 0 ].href, '/wiki/People:Alex' );
+	assert.match( rows[ 0 ].children[ 1 ].textContent, /Marriage.*2001-02-03.*2010.*Met abroad/ );
+	assert.equal( rows[ 1 ].children[ 0 ].href, '/wiki/Beth' );
+	assert.match( rows[ 1 ].children[ 1 ].textContent, /Sibling/ );
+	assert.doesNotMatch( rows[ 1 ].children[ 1 ].textContent, /Start date|End date|Details/ );
+	assert.equal( requests.filter( ( url ) => url.includes( '/referencingSubjects' ) ).length, 1 );
+	assert.ok( requests.includes( '/w/rest.php/neowiki/v0/subject/alex?expand=page' ) );
+} );
+
+test( 'retains separate relationships, signals unknown or legacy types, and skips self-relations', async () => {
+	const { root } = await setup( {
+		person: named( 'Person', 'Current' ),
+		other: { ...named( 'Person', 'Other' ), pageTitle: 'Other' },
+		first: familyRelationship( 'person', 'other', {
+			'Relationship type': { propertyType: 'select', value: [ 'missing-option' ] }
+		} ),
+		second: familyRelationship( 'other', 'person', {
+			'Relationship type': { propertyType: 'text', value: [ 'Old value' ] }
+		} ),
+		self: familyRelationship( 'person', 'person' )
+	}, 'person' );
+	const rows = familySection( root ).children[ 2 ].children;
+	assert.equal( rows.length, 2 );
+	assert.match( rows[ 0 ].children[ 1 ].textContent, /unknown.*missing-option/i );
+	assert.match( rows[ 1 ].children[ 1 ].textContent, /Old value.*legacy/i );
+} );
+
+test( 'reports failed family lookups and does not add the section to Organizations or historical revisions', async () => {
+	const subjects = {
+		person: named( 'Person', 'Current' ),
+		other: named( 'Person', 'Other' ),
+		link: familyRelationship( 'person', 'other', {
+			'Relationship type': { propertyType: 'select', value: [ 'oFamilyRel00001' ] }
+		} )
+	};
+	const failed = await setup( subjects, 'person', { failFamilySchema: true } );
+	assert.match( familySection( failed.root ).children[ 1 ].textContent, /could not load/i );
+	const organization = await setup( { org: named( 'Organization', 'Org' ) }, 'org' );
+	assert.equal( managementSection( organization.root ).nextElementSibling, undefined );
+	const historical = await setup( subjects, 'person', { wgRevisionId: 1, wgCurRevisionId: 2 } );
+	assert.equal( historical.root.subjectList.nextElementSibling, undefined );
+} );
+
+test( 'refreshes family relationships after Subject changes without reacting to its own updates', async () => {
+	const subjects = {
+		person: named( 'Person', 'Current' ),
+		other: { ...named( 'Person', 'Other' ), pageTitle: 'Other' }
+	};
+	const { root, requests, change } = await setup( subjects, 'person' );
+	const section = familySection( root );
+	assert.match( section.children[ 2 ].textContent, /no family relationships/i );
+	subjects.link = familyRelationship( 'person', 'other', {
+		'Relationship type': { propertyType: 'select', value: [ 'oFamilyRel00001' ] }
+	} );
+	change();
+	await new Promise( ( resolve ) => setTimeout( resolve, 150 ) );
+	assert.equal( section.children[ 2 ].children[ 0 ].children[ 0 ].textContent, 'Other' );
+	const count = requests.length;
+	change( [ { type: 'childList', target: section, addedNodes: [ element( 'p' ) ], removedNodes: [] } ] );
+	await new Promise( ( resolve ) => setTimeout( resolve, 150 ) );
+	assert.equal( requests.length, count );
+} );
 
 function employmentControl( node, name ) {
 	const result = find( node, ( child ) => child.dataset?.employmentControl === name );

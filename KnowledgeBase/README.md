@@ -45,6 +45,12 @@ page lists managed Organizations; an Organization page lists its Managers. Use *
 or **Add manager** to create a Management Link, then edit its dates and details on the link's page. The
 same lookup limit and historical-revision restriction apply.
 
+Person pages show Family Relationships from incoming `FamilyRelationship` Relations, linking to the other
+Person and displaying the relationship type and any dates and details. Up to 50 referencing Subjects are
+checked, so results may be incomplete; the section is not shown on historical revisions. Existing wikis
+need the FamilyRelationship Schema imported separately; `make import-knowledge-base` updates only the site
+JavaScript and other interface pages.
+
 The Person and Organization Schemas no longer define `Employments`, `Ownerships` or `Managements`. Updating an
 existing wiki's Schemas does not delete old Statements; the sections use the Relations on the link Subjects instead.
 Update those Schema pages separately on existing wikis: `make import-knowledge-base` updates the site
