@@ -11,6 +11,7 @@ $wgHooks['BeforePageDisplay'][] = static function ( $out ) {
         'wgNeoWikiFramedDependentSchemas' => [ 'Fact' ],
         'wgNeoWikiDependentSubjectDateSort' => [ 'Fact' => 'Begin date' ],
         'wgNeoWikiMultilineTextProperties' => [ 'Fact' => [ 'Details' ] ],
+        'wgNeoWikiTextPartsOnSeparateLines' => [ 'Person' => [ 'Addresses' ] ],
         'wgNeoWikiDefaultLabelProperties' => [
             'Organization' => 'Legal name',
             'Person' => [ 'Last name', 'First name', 'Middle name' ],

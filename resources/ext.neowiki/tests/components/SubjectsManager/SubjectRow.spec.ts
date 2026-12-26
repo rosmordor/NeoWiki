@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount, shallowMount, VueWrapper } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { CdxMenuButton } from '@wikimedia/codex';
+import { ref } from 'vue';
 import SubjectRow from '@/components/SubjectsManager/SubjectRow.vue';
+import DependentSubjectRowDisplay from '@/components/Value/DependentSubjectRowDisplay.vue';
+import { SubjectSchemaNameKey } from '@/components/Value/ValueDisplayContract.ts';
 import SchemaNameDisplay from '@/components/common/SchemaNameDisplay.vue';
 import ReorderHandle from '@/components/common/ReorderHandle.vue';
 import { createI18nMock, setupMwMock } from '../../VueTestHelpers.ts';
@@ -153,6 +156,55 @@ describe( 'SubjectRow', () => {
 
 		expect( wrapper.find( '.ext-neowiki-subject-row__count' ).text() )
 			.toBe( 'neowiki-managesubjects-statement-count1' );
+	} );
+
+	it( 'shows configured text parts on separate lines in the expanded Subject', () => {
+		stubMw( { wgNeoWikiTextPartsOnSeparateLines: { Person: [ 'Addresses' ] } } );
+		useSchemaStore().setSchema( 'Person', newSchema( {
+			title: 'Person',
+			properties: new PropertyDefinitionList( [ newTextProperty( { name: 'Addresses', multiple: true } ) ] ),
+		} ) );
+		const person = newSubject( {
+			id: SUBJECT_ID,
+			schemaName: 'Person',
+			statements: new StatementList( [ new Statement(
+				new PropertyName( 'Addresses' ), TextType.typeName,
+				newStringValue( '112233, Spring str., 11', 'Other street, 2' ),
+			) ] ),
+		} );
+
+		const wrapper = mount( SubjectRow, {
+			props: { subject: person, expanded: true },
+			global: {
+				provide: NeoWikiTestServices.getServices(),
+				mocks: { $i18n: createI18nMock() },
+				stubs: { CdxIcon: true, CdxMenuButton: true, DataExportButtons: true },
+			},
+		} );
+
+		expect( wrapper.findAll( '.ext-neowiki-text-display span' ).map( ( line ) => line.text() ) )
+			.toEqual( [ '112233, Spring str., 11', 'Other street, 2' ] );
+		expect( wrapper.findAll( '.ext-neowiki-text-display br' ) ).toHaveLength( 1 );
+	} );
+
+	it( 'does not apply the host Schema display setting to a dependent row', () => {
+		stubMw( { wgNeoWikiTextPartsOnSeparateLines: { Person: [ 'Addresses' ] } } );
+		const dependent = newSubject( {
+			id: 's1aaaaaaaaaaaa2',
+			schemaName: 'Fact',
+			statements: new StatementList( [ new Statement(
+				new PropertyName( 'Addresses' ), TextType.typeName, newStringValue( 'First', 'Second' ),
+			) ] ),
+		} );
+		const wrapper = mount( DependentSubjectRowDisplay, {
+			props: { subject: dependent, columns: [ newTextProperty( { name: 'Addresses', multiple: true } ) ] },
+			global: {
+				provide: { ...NeoWikiTestServices.getServices(), [ SubjectSchemaNameKey as symbol ]: ref( 'Person' ) },
+			},
+		} );
+
+		expect( wrapper.text() ).toBe( 'First, Second' );
+		expect( wrapper.findAll( 'br' ) ).toHaveLength( 0 );
 	} );
 
 	describe( 'the Main Subject indicator', () => {

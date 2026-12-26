@@ -38,7 +38,7 @@ import { useSchemaStore } from '@/stores/SchemaStore';
 import { resolveAllNonEmptyProperties, type ResolvedProperty } from '@/domain/resolveDisplayProperties';
 import StatementDisplay from '@/components/Value/StatementDisplay.vue';
 import { propertyDisplayName } from '@/presentation/propertyDisplayName.ts';
-import { EnclosingSubjectIdsKey } from '@/components/Value/ValueDisplayContract.ts';
+import { EnclosingSubjectIdsKey, SubjectSchemaNameKey } from '@/components/Value/ValueDisplayContract.ts';
 
 const props = defineProps<{
 	subject: Subject;
@@ -49,6 +49,7 @@ const schemaStore = useSchemaStore();
 const enclosingSubjectIds = inject( EnclosingSubjectIdsKey, ref( [] ) );
 
 provide( EnclosingSubjectIdsKey, computed( () => [ ...enclosingSubjectIds.value, props.subject.getId().text ] ) );
+provide( SubjectSchemaNameKey, computed( () => props.subject.getSchemaName() ) );
 
 const resolvedProperties = computed<ResolvedProperty[]>( () => {
 	const schema = schemaStore.schemas.get( props.subject.getSchemaName() ) as Schema | undefined;

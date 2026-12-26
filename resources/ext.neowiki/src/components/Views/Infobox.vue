@@ -84,7 +84,7 @@ import { CdxButton, CdxIcon } from '@wikimedia/codex';
 import { cdxIconEdit } from '@wikimedia/codex-icons';
 import { resolveDisplayProperties, type ResolvedProperty } from '@/domain/resolveDisplayProperties.ts';
 import type { ViewProps } from '@/components/Views/ViewContract.ts';
-import { EnclosingSubjectIdsKey } from '@/components/Value/ValueDisplayContract.ts';
+import { EnclosingSubjectIdsKey, SubjectSchemaNameKey } from '@/components/Value/ValueDisplayContract.ts';
 import { editorOpening } from '@/presentation/EditorOpening.ts';
 
 const LazySubjectEditorDialog = defineAsyncComponent(
@@ -104,6 +104,7 @@ const schemaRepo = NeoWikiServices.getSchemaRepository();
 const { editingSubject, editingSchema, editorOpen, openEditor } = useSubjectEditor( subjectRepo, schemaRepo );
 
 const subject = computed( () => subjectStore.getSubject( props.subjectId ) );
+provide( SubjectSchemaNameKey, computed( () => subject.value.getSchemaName() ) );
 const schema = computed( () => schemaStore.getSchema( subject.value.getSchemaName() ) );
 
 const handleSaveSubject = async (

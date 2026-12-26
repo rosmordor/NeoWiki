@@ -21,7 +21,7 @@ import type { Subject } from '@/domain/Subject';
 import type { PropertyDefinition } from '@/domain/PropertyDefinition';
 import type { Value } from '@/domain/Value';
 import StatementDisplay from '@/components/Value/StatementDisplay.vue';
-import { EnclosingSubjectIdsKey } from '@/components/Value/ValueDisplayContract.ts';
+import { EnclosingSubjectIdsKey, SubjectSchemaNameKey } from '@/components/Value/ValueDisplayContract.ts';
 import { NumberType } from '@/domain/propertyTypes/Number';
 
 const props = defineProps<{
@@ -32,6 +32,7 @@ const props = defineProps<{
 const enclosingSubjectIds = inject( EnclosingSubjectIdsKey, ref( [] ) );
 
 provide( EnclosingSubjectIdsKey, computed( () => [ ...enclosingSubjectIds.value, props.subject.getId().text ] ) );
+provide( SubjectSchemaNameKey, computed( () => props.subject.getSchemaName() ) );
 
 const cells = computed( (): { property: PropertyDefinition; value: Value | undefined }[] => {
 	const shownNames = new Set( props.subject.getNamesOfNonEmptyProperties().map( ( name ) => name.toString() ) );

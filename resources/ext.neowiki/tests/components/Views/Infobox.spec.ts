@@ -176,6 +176,40 @@ describe( 'Infobox', () => {
 		expect( linkElement.text() ).toBe( 'example.com' );
 	} );
 
+	it( 'shows configured text parts on separate lines without splitting their commas', () => {
+		setupMwMock( {
+			functions: [ 'message', 'msg', 'config', 'language', 'util' ],
+			config: { wgNeoWikiTextPartsOnSeparateLines: { TestSchema: [ 'name' ] } },
+		} );
+		const person = newSubject( {
+			id: 's1demo5sssssss3',
+			label: 'Person',
+			schemaName: 'TestSchema',
+			statements: new StatementList( [
+				new Statement( new PropertyName( 'name' ), TextType.typeName, newStringValue(
+					'112233, Spring str., 11', '', 'Second address\nApartment 2',
+				) ),
+			] ),
+		} );
+		subjectStore.setSubject( person );
+
+		const value = mountComponent( person, false ).get( '.ext-neowiki-infobox__value' );
+		expect( value.findAll( 'br' ) ).toHaveLength( 2 );
+		expect( value.findAll( '.ext-neowiki-text-display span' ).map( ( line ) => line.text() ) )
+			.toEqual( [ '112233, Spring str., 11', 'Second address', 'Apartment 2' ] );
+	} );
+
+	it( 'keeps text parts comma-separated for an unconfigured Schema', () => {
+		setupMwMock( {
+			functions: [ 'message', 'msg', 'config', 'language', 'util' ],
+			config: { wgNeoWikiTextPartsOnSeparateLines: { Person: [ 'name' ] } },
+		} );
+		const value = mountComponent( mockSubject, false ).get( '.ext-neowiki-infobox__value' );
+
+		expect( value.text() ).toBe( 'John Doe, Jane Doe' );
+		expect( value.findAll( 'br' ) ).toHaveLength( 0 );
+	} );
+
 	it( 'shows the properties of a Layout it is handed, in that Layout\'s order', () => {
 		const layout = new Layout( 'Unsaved', 'TestSchema', 'infobox', '', newDisplayRules( 'website', 'name' ), {} );
 

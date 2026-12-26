@@ -16,6 +16,9 @@ earliest possible day; Facts with missing or invalid dates appear last. This dis
 It also requires a NeoWiki image built from this checkout; `make knowledge-base` pulls a prebuilt image
 and does not build the frontend changes.
 
+Person Addresses are displayed one per line. This is configured in `Docker/LocalSettings.local.php`;
+other multi-part text properties retain their comma-separated display.
+
 When creating an Organization, its Label follows its Legal name until the Label is edited, and the
 form opens on Legal name. A new Person's Label similarly follows the Last name, First name and optional
 Middle name, in that order; the form opens on Last name. Later changes to those properties do not

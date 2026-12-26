@@ -27,4 +27,6 @@ export const RelationTargetCreationKey: InjectionKey<Readonly<Ref<boolean>>> = S
  */
 export const EnclosingSubjectIdsKey: InjectionKey<Readonly<Ref<readonly string[]>>> = Symbol( 'NeoWikiEnclosingSubjectIds' );
 
+export const SubjectSchemaNameKey: InjectionKey<Readonly<Ref<string>>> = Symbol( 'NeoWikiSubjectSchemaName' );
+
 export const FullUrlDisplayKey: InjectionKey<Readonly<Ref<boolean>>> = Symbol( 'NeoWikiFullUrlDisplay' );
