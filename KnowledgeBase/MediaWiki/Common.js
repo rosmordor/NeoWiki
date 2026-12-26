@@ -100,7 +100,8 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 			addActor: 'add-manager', addTarget: 'add-managed', details: 'Management details', editDetails: 'Edit management details'
 		};
 		const family = {
-			section: null, heading: 'Family Relationships', actor: 'Person', actorSchemas: [ 'Person' ], expandPage: true
+			section: null, heading: 'Family Relationships', schema: 'FamilyRelationship',
+			actor: 'Person', actorSchemas: [ 'Person' ], expandPage: true, creator: null
 		};
 		let generation = 0;
 		let timer;
@@ -144,6 +145,93 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 					}
 					return bundle;
 				} );
+		}
+
+		function fetchFamilyOptions() {
+			return fetch( mw.config.get( 'wgScriptPath' ) + '/rest.php/neowiki/v0/schema/FamilyRelationship' )
+				.then( function ( response ) {
+					if ( !response.ok ) {
+						throw new Error( 'HTTP ' + response.status + ' loading FamilyRelationship Schema' );
+					}
+					return response.json();
+				} ).then( function ( result ) {
+					const definition = result.schema && result.schema.propertyDefinitions &&
+						result.schema.propertyDefinitions[ 'Relationship type' ];
+					if ( !definition || definition.type !== 'select' || !Array.isArray( definition.options ) ||
+						definition.options.some( ( option ) => !option || typeof option.id !== 'string' ||
+							typeof option.label !== 'string' ) ) {
+						throw new Error( 'Invalid FamilyRelationship Schema' );
+					}
+					return definition.options;
+				} );
+		}
+
+		function searchSubjects( schema, query ) {
+			const params = new URLSearchParams( {
+				schema: schema, search: query.trim(), sort: 'name', direction: 'asc', limit: '50'
+			} );
+			return fetch( mw.config.get( 'wgScriptPath' ) + '/rest.php/neowiki/v0/subjects?' + params )
+				.then( function ( response ) {
+					if ( !response.ok ) {
+						throw new Error( 'HTTP ' + response.status );
+					}
+					return response.json();
+				} ).then( function ( result ) {
+					if ( !Array.isArray( result.subjects ) || result.subjects.some( ( subject ) =>
+						typeof subject.id !== 'string' || typeof subject.displayName !== 'string' ) ) {
+						throw new Error( 'Invalid Subject search response' );
+					}
+					return result;
+				} );
+		}
+
+		function createSubject( payload ) {
+			function send() {
+				return fetch( mw.config.get( 'wgScriptPath' ) + '/rest.php/neowiki/v0/subjects', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': mw.user.tokens.get( 'csrfToken' ) },
+					body: JSON.stringify( payload )
+				} );
+			}
+			return send().then( function ( response ) {
+				if ( response.status !== 403 ) {
+					return response;
+				}
+				return new mw.Api().get( { action: 'query', meta: 'tokens', format: 'json' } )
+					.then( function ( tokens ) {
+						const token = tokens && tokens.query && tokens.query.tokens && tokens.query.tokens.csrftoken;
+						if ( !token ) {
+							return response;
+						}
+						mw.user.tokens.set( 'csrfToken', token );
+						return send();
+					} );
+			} ).then( function ( response ) {
+				return response.json().then( function ( body ) {
+					if ( !response.ok ) {
+						const error = new Error( body.message || 'HTTP ' + response.status );
+						error.violations = body.violations;
+						throw error;
+					}
+					if ( !body.subject || typeof body.subject.id !== 'string' ) {
+						throw new Error( 'Invalid create response' );
+					}
+					return body;
+				} );
+			} );
+		}
+
+		function formatViolations( violations ) {
+			if ( !Array.isArray( violations ) ) {
+				return '';
+			}
+			return violations.map( function ( violation ) {
+				const key = 'neowiki-field-' + violation.code;
+				const description = mw.messages && mw.messages.exists( key ) ?
+					mw.message.apply( mw, [ key ].concat( violation.args || [] ) ).text() : violation.code;
+				return ( violation.propertyName ? violation.propertyName + ': ' : '' ) +
+					description + ' (' + violation.severity + ')';
+			} ).join( '; ' );
 		}
 
 		function targets( subject, name ) {
@@ -410,20 +498,8 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 				cancel.disabled = true;
 				clearResults();
 				status.textContent = 'Searching...';
-				const params = new URLSearchParams( {
-					schema: type.value, search: query.value.trim(), sort: 'name', direction: 'asc', limit: '50'
-				} );
-				return fetch( mw.config.get( 'wgScriptPath' ) + '/rest.php/neowiki/v0/subjects?' + params )
-					.then( function ( response ) {
-						if ( !response.ok ) {
-							throw new Error( 'HTTP ' + response.status );
-						}
-						return response.json();
-					} )
+				return searchSubjects( type.value, query.value )
 					.then( function ( result ) {
-						if ( !Array.isArray( result.subjects ) ) {
-							throw new Error( 'Invalid Subject search response' );
-						}
 						const placeholder = document.createElement( 'option' );
 						placeholder.value = '';
 						placeholder.textContent = 'Select a Subject';
@@ -477,40 +553,9 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 				results.disabled = true;
 				cancel.disabled = true;
 				status.textContent = 'Creating ' + config.linkName + '...';
-				function send() {
-					return fetch( mw.config.get( 'wgScriptPath' ) + '/rest.php/neowiki/v0/subjects', {
-						method: 'POST',
-						headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': mw.user.tokens.get( 'csrfToken' ) },
-						body: JSON.stringify( payload )
-					} );
-				}
-				return send()
-					.then( function ( response ) {
-						if ( response.status !== 403 ) {
-							return response;
-						}
-						return new mw.Api().get( { action: 'query', meta: 'tokens', format: 'json' } )
-							.then( function ( tokens ) {
-								const token = tokens && tokens.query && tokens.query.tokens && tokens.query.tokens.csrftoken;
-								if ( !token ) {
-									return response;
-								}
-								mw.user.tokens.set( 'csrfToken', token );
-								return send();
-							} );
-					} )
-					.then( function ( response ) {
-						return response.json().then( function ( body ) {
-							if ( !response.ok ) {
-								throw new Error( body.message || 'HTTP ' + response.status );
-							}
-							if ( !body.subject || typeof body.subject.id !== 'string' ) {
-								throw new Error( 'Invalid create response' );
-							}
-							return body.subject.id;
-						} );
-					} )
-					.then( function ( id ) {
+				return createSubject( payload )
+					.then( function ( body ) {
+						const id = body.subject.id;
 						const subject = { schema: subjectSchema };
 						const refresh = config === employment ?
 							loadEmployments( subject, generation ) : loadRelations( subject, generation, config );
@@ -555,6 +600,339 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 				parent.append( form );
 			} );
 			return add;
+		}
+
+		function familyCreator( close ) {
+			const form = document.createElement( 'div' );
+			const status = message( '' );
+			const validation = message( '' );
+			const searchLabel = document.createElement( 'label' );
+			const query = document.createElement( 'input' );
+			const search = document.createElement( 'button' );
+			const resultsLabel = document.createElement( 'label' );
+			const results = document.createElement( 'select' );
+			const typeLabel = document.createElement( 'label' );
+			const type = document.createElement( 'select' );
+			const parentLabel = document.createElement( 'label' );
+			const parent = document.createElement( 'select' );
+			const startLabel = document.createElement( 'label' );
+			const start = document.createElement( 'input' );
+			const endLabel = document.createElement( 'label' );
+			const end = document.createElement( 'input' );
+			const detailsLabel = document.createElement( 'label' );
+			const details = document.createElement( 'textarea' );
+			const errors = {};
+			const save = document.createElement( 'button' );
+			const cancel = document.createElement( 'button' );
+			let found = new Set();
+			let choices = new Set();
+			let parentType = null;
+			let searching = false;
+			let saving = false;
+			let closed = false;
+			let validationTimer;
+			let validationSequence = 0;
+
+			function option( select, value, label ) {
+				const element = document.createElement( 'option' );
+				element.value = value;
+				element.textContent = label;
+				select.append( element );
+			}
+
+			searchLabel.textContent = 'Find Person: ';
+			query.type = 'search';
+			query.dataset.familyControl = 'query';
+			searchLabel.append( query );
+			search.type = 'button';
+			search.textContent = 'Search';
+			search.dataset.familyControl = 'search';
+			resultsLabel.textContent = 'Select a Person: ';
+			results.dataset.familyControl = 'results';
+			resultsLabel.append( results );
+			typeLabel.textContent = 'Relationship type: ';
+			type.dataset.familyControl = 'relationship-type';
+			option( type, '', 'Select a relationship type' );
+			type.value = '';
+			typeLabel.append( type );
+			parentLabel.textContent = 'Parent: ';
+			parentLabel.hidden = true;
+			parent.dataset.familyControl = 'parent';
+			option( parent, '', 'Select the parent' );
+			option( parent, 'current', 'This Person' );
+			option( parent, 'selected', 'Selected Person' );
+			parent.value = '';
+			parent.disabled = true;
+			parentLabel.append( parent );
+			startLabel.textContent = 'Start date: ';
+			start.type = 'text';
+			start.placeholder = 'YYYY-MM-DD, YYYY-MM or YYYY';
+			start.dataset.familyControl = 'start-date';
+			startLabel.append( start );
+			endLabel.textContent = 'End date: ';
+			end.type = 'text';
+			end.placeholder = 'YYYY-MM-DD, YYYY-MM or YYYY';
+			end.dataset.familyControl = 'end-date';
+			endLabel.append( end );
+			detailsLabel.textContent = 'Details: ';
+			details.dataset.familyControl = 'details';
+			detailsLabel.append( details );
+			for ( const field of [
+				[ 'Relationship type', typeLabel, type, 'relationship-type' ],
+				[ 'Person 1', resultsLabel, results, 'person' ],
+				[ 'Start date', startLabel, start, 'start-date' ],
+				[ 'End date', endLabel, end, 'end-date' ],
+				[ 'Details', detailsLabel, details, 'details' ]
+			] ) {
+				const error = document.createElement( 'span' );
+				error.id = 'family-relationship-' + field[ 3 ] + '-error';
+				error.dataset.familyControl = field[ 3 ] + '-error';
+				error.setAttribute( 'aria-live', 'polite' );
+				field[ 2 ].setAttribute( 'aria-describedby', error.id );
+				field[ 1 ].append( error );
+				errors[ field[ 0 ] ] = error;
+			}
+			errors[ 'Person 2' ] = errors[ 'Person 1' ];
+			save.type = 'button';
+			save.textContent = 'Create family relationship';
+			save.dataset.familyControl = 'save';
+			save.disabled = true;
+			cancel.type = 'button';
+			cancel.textContent = 'Cancel';
+			cancel.dataset.familyControl = 'cancel';
+			status.dataset.familyControl = 'status';
+			status.setAttribute( 'role', 'status' );
+			validation.dataset.familyControl = 'validation';
+			validation.setAttribute( 'role', 'status' );
+			form.append( searchLabel, search, resultsLabel, typeLabel, parentLabel, startLabel, endLabel,
+				detailsLabel, save, cancel, status, validation );
+
+			function updateSave() {
+				save.disabled = saving || searching || !found.has( results.value ) || !choices.has( type.value ) ||
+					( type.value === parentType && parent.value !== 'current' && parent.value !== 'selected' );
+			}
+
+			function payload() {
+				const statements = {};
+				if ( found.has( results.value ) &&
+					( type.value !== parentType || parent.value === 'current' || parent.value === 'selected' ) ) {
+					const first = type.value === parentType && parent.value === 'selected' ? results.value : subjectId;
+					const second = first === subjectId ? results.value : subjectId;
+					statements[ 'Person 1' ] = { propertyType: 'relation', value: [ { target: first } ] };
+					statements[ 'Person 2' ] = { propertyType: 'relation', value: [ { target: second } ] };
+				}
+				if ( choices.has( type.value ) ) {
+					statements[ 'Relationship type' ] = { propertyType: 'select', value: [ type.value ] };
+				}
+				for ( const field of [
+					[ 'Start date', 'date', start ], [ 'End date', 'date', end ], [ 'Details', 'text', details ]
+				] ) {
+					if ( field[ 2 ].value.trim() ) {
+						statements[ field[ 0 ] ] = { propertyType: field[ 1 ], value: [ field[ 2 ].value.trim() ] };
+					}
+				}
+				return { schema: family.schema, statements: statements };
+			}
+
+			function revalidate() {
+				clearTimeout( validationTimer );
+				const sequence = ++validationSequence;
+				showViolations( [] );
+				validationTimer = setTimeout( function () {
+					fetch( mw.config.get( 'wgScriptPath' ) + '/rest.php/neowiki/v0/subject/validate', {
+						method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify( payload() )
+					} ).then( function ( response ) {
+						if ( !response.ok ) {
+							throw new Error( 'HTTP ' + response.status );
+						}
+						return response.json();
+					} ).then( function ( result ) {
+						if ( !Array.isArray( result.violations ) ) {
+							throw new Error( 'Invalid validation response' );
+						}
+						if ( !closed && sequence === validationSequence ) {
+							showViolations( result.violations.filter( ( violation ) =>
+								violation.code !== 'required' && violation.code !== 'relation-target-not-found' ) );
+						}
+					} ).catch( function ( error ) {
+						console.error( 'Could not validate family relationship:', error );
+						if ( !closed && sequence === validationSequence ) {
+							validation.textContent = 'Could not validate the family relationship. Saving will validate it again.';
+						}
+					} );
+				}, 300 );
+			}
+
+			function showViolations( violations ) {
+				validation.textContent = formatViolations( violations );
+				for ( const name of Object.keys( errors ) ) {
+					if ( name === 'Person 2' ) {
+						continue;
+					}
+					errors[ name ].textContent = formatViolations( violations.filter( ( violation ) =>
+						violation.propertyName === name || ( name === 'Person 1' && violation.propertyName === 'Person 2' ) ) );
+				}
+			}
+
+			function clearResults() {
+				found = new Set();
+				results.replaceChildren();
+				updateSave();
+			}
+
+			query.addEventListener( 'input', function () {
+				clearResults();
+				revalidate();
+			} );
+			results.addEventListener( 'change', function () {
+				updateSave();
+				revalidate();
+			} );
+			type.addEventListener( 'change', function () {
+				parentLabel.hidden = type.value !== parentType;
+				parent.disabled = parentLabel.hidden;
+				parent.value = '';
+				updateSave();
+				revalidate();
+			} );
+			parent.addEventListener( 'change', function () {
+				updateSave();
+				revalidate();
+			} );
+			[ start, end, details ].forEach( ( field ) => field.addEventListener( 'input', revalidate ) );
+			cancel.addEventListener( 'click', function () {
+				closed = true;
+				clearTimeout( validationTimer );
+				close();
+			} );
+			search.addEventListener( 'click', function () {
+				if ( searching || saving ) {
+					return Promise.resolve();
+				}
+				searching = true;
+				search.disabled = true;
+				query.disabled = true;
+				cancel.disabled = true;
+				clearResults();
+				revalidate();
+				status.textContent = 'Searching...';
+				return searchSubjects( 'Person', query.value ).then( function ( result ) {
+					option( results, '', 'Select a Person' );
+					for ( const person of result.subjects ) {
+						if ( person.id === subjectId ) {
+							continue;
+						}
+						option( results, person.id, ( person.displayNameIsGenerated ? '(' + person.id + ')' :
+							person.displayName ) + ' — ' + person.id );
+						found.add( person.id );
+					}
+					results.value = '';
+					status.textContent = ( found.size === 0 ? 'No other Persons found. ' : '' ) +
+						( result.nextCursor ? 'More results may exist; refine your search.' : '' );
+				} ).catch( function ( error ) {
+					console.error( 'Could not search Persons:', error );
+					clearResults();
+					status.textContent = 'Could not search Persons. Please try again.';
+				} ).finally( function () {
+					searching = false;
+					search.disabled = false;
+					query.disabled = false;
+					cancel.disabled = false;
+					updateSave();
+				} );
+			} );
+			save.addEventListener( 'click', function () {
+				updateSave();
+				if ( save.disabled ) {
+					return Promise.resolve();
+				}
+				const data = payload();
+				saving = true;
+				clearTimeout( validationTimer );
+				validationSequence++;
+				for ( const control of [ query, search, results, type, parent, start, end, details, save, cancel ] ) {
+					control.disabled = true;
+				}
+				status.textContent = 'Creating family relationship...';
+				return createSubject( data ).then( function ( body ) {
+					closed = true;
+					family.creator = null;
+					if ( family.section.contains( form ) ) {
+						family.section.removeChild( form );
+					}
+					return loadFamilyRelationships( generation, fetchReferences() ).then( function () {
+						const issues = formatViolations( body.violations );
+						const confirmation = message( 'Family relationship created. ' + ( issues ? issues + '. ' : '' ) );
+						const link = document.createElement( 'a' );
+						link.href = mw.util.getUrl( 'Special:Subject/' + body.subject.id );
+						link.textContent = 'Edit family relationship';
+						confirmation.append( link );
+						family.section.append( confirmation );
+					} );
+				} ).catch( function ( error ) {
+					console.error( 'Could not create family relationship:', error );
+					const issues = formatViolations( error.violations );
+					showViolations( Array.isArray( error.violations ) ? error.violations : [] );
+					status.textContent = 'Could not confirm family relationship creation: ' + error.message +
+						( issues ? '. ' + issues : '' ) + '. Check existing relationships before retrying.';
+				} ).finally( function () {
+					saving = false;
+					for ( const control of [ query, search, results, type, start, end, details, cancel ] ) {
+						control.disabled = false;
+					}
+					parent.disabled = parentLabel.hidden;
+					updateSave();
+				} );
+			} );
+
+			return {
+				form: form,
+				load: function () {
+					status.textContent = 'Loading FamilyRelationship Schema...';
+					return fetchFamilyOptions().then( function ( options ) {
+						for ( const item of options ) {
+							option( type, item.id, item.label );
+							choices.add( item.id );
+							if ( item.id === 'oFamilyRel00001' || item.label === 'Parent-Child' ) {
+								parentType = item.id;
+							}
+						}
+						type.value = '';
+						status.textContent = choices.size ? '' : 'The FamilyRelationship Schema has no relationship types.';
+					} ).catch( function ( error ) {
+						console.error( 'Could not load FamilyRelationship Schema:', error );
+						status.textContent = 'Could not load FamilyRelationship Schema. Close the form and try again.';
+					} );
+				}
+			};
+		}
+
+		function createFamilyButton() {
+			const button = document.createElement( 'button' );
+			button.type = 'button';
+			button.textContent = 'Create family relationship';
+			button.dataset.familyControl = 'create';
+			button.addEventListener( 'click', function () {
+				button.disabled = true;
+				const creator = familyCreator( function () {
+					family.section.removeChild( creator.form );
+					family.creator = null;
+					button.disabled = false;
+				} );
+				family.creator = { button: button, form: creator.form };
+				family.section.append( creator.form );
+				return creator.load();
+			} );
+			return button;
+		}
+
+		function showFamily( ...content ) {
+			if ( family.creator ) {
+				content.push( family.creator.button, family.creator.form );
+			} else {
+				content.push( createFamilyButton() );
+			}
+			showRelations( family, ...content );
 		}
 
 		function relationGroup( headingText, rows, parties, kind, subjectSchema, config ) {
@@ -660,19 +1038,8 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 					const type = row.link.statements[ 'Relationship type' ];
 					return type && type.propertyType === 'select';
 				} );
-				const options = needsOptions ? fetch( mw.config.get( 'wgScriptPath' ) +
-					'/rest.php/neowiki/v0/schema/FamilyRelationship' ).then( function ( response ) {
-					if ( !response.ok ) {
-						throw new Error( 'HTTP ' + response.status + ' loading FamilyRelationship Schema' );
-					}
-					return response.json();
-				} ).then( function ( result ) {
-					const definition = result.schema && result.schema.propertyDefinitions &&
-						result.schema.propertyDefinitions[ 'Relationship type' ];
-					if ( !definition || definition.type !== 'select' || !Array.isArray( definition.options ) ) {
-						throw new Error( 'Invalid FamilyRelationship Schema' );
-					}
-					return new Map( definition.options.map( ( option ) => [ option.id, option.label ] ) );
+				const options = needsOptions ? fetchFamilyOptions().then( function ( choices ) {
+					return new Map( choices.map( ( option ) => [ option.id, option.label ] ) );
 				} ) : Promise.resolve( new Map() );
 				return Promise.all( [ people, options ] ).then( ( values ) =>
 					( { rows: rows, people: values[ 0 ], options: values[ 1 ] } ) );
@@ -717,11 +1084,11 @@ mw.loader.using( [ 'mediawiki.util', 'mediawiki.api' ] ).then( function () {
 					}
 					content.push( list );
 				}
-				showRelations( family, ...content );
+				showFamily( ...content );
 			} ).catch( function ( error ) {
 				console.error( 'Could not load family relationships:', error );
 				if ( version === generation ) {
-					showRelations( family, message( 'Could not load family relationships. Reload the page to try again.' ) );
+					showFamily( message( 'Could not load family relationships. Reload the page to try again.' ) );
 				}
 			} );
 		}

@@ -53,6 +53,7 @@ async function setup( subjects, id, options = {} ) {
 	root.dataset.mwNeowikiSubjectId = id;
 	const requests = [];
 	let writeCount = 0;
+	let referencesCount = 0;
 	let token = 'test-token';
 	let observer;
 	const context = {
@@ -79,20 +80,32 @@ async function setup( subjects, id, options = {} ) {
 		},
 		fetch: async ( url, config ) => {
 			requests.push( url );
+			if ( url.endsWith( '/subject/validate' ) ) {
+				options.validations?.push( JSON.parse( config.body ) );
+				return { ok: true, json: async () => ( { violations: options.violations || [] } ) };
+			}
 			if ( config?.method === 'POST' ) {
 				const write = JSON.parse( config.body );
 				options.writes?.push( write );
 				options.tokens?.push( config.headers[ 'X-CSRF-TOKEN' ] );
 				writeCount++;
+				if ( options.writeError ) {
+					return { ok: false, status: 422, json: async () => options.writeError };
+				}
 				if ( options.failWrite || writeCount <= ( options.failWrites ?? 0 ) ) {
 					return { ok: false, status: 403, json: async () => ( { message: 'Permission denied' } ) };
 				}
 				if ( options.persistWrite ) {
 					subjects[ 'new-link' ] = { schema: write.schema, statements: write.statements };
 				}
-				return { ok: true, json: async () => ( { subject: { id: 'new-link' } } ) };
+				return { ok: true, json: async () => ( {
+					subject: { id: 'new-link' }, violations: options.writeViolations || []
+				} ) };
 			}
 			if ( url.includes( '/subjects?' ) ) {
+				if ( options.failSearch ) {
+					return { ok: false, status: 500 };
+				}
 				const params = new URL( url, 'https://wiki.example' ).searchParams;
 				return {
 					ok: true,
@@ -108,7 +121,7 @@ async function setup( subjects, id, options = {} ) {
 				if ( options.failFamilySchema ) {
 					return { ok: false, status: 500 };
 				}
-				return { ok: true, json: async () => ( { schema: JSON.parse(
+				return { ok: true, json: async () => ( { schema: options.familySchema || JSON.parse(
 					fs.readFileSync( 'KnowledgeBase/Schema/FamilyRelationship.json', 'utf8' )
 				) } ) };
 			}
@@ -117,6 +130,9 @@ async function setup( subjects, id, options = {} ) {
 			if ( url.includes( '/referencingSubjects' ) ) {
 				if ( options.failReferences ) {
 					return { ok: false, status: 500 };
+				}
+				if ( ++referencesCount > 1 && options.refreshWait ) {
+					await options.refreshWait;
 				}
 				const referencingSubjects = Object.entries( subjects ).flatMap( ( [ key, subject ] ) => {
 					const propertyNames = Object.entries( subject.statements || {} )
@@ -181,6 +197,12 @@ function familySection( root ) {
 	}
 	assert.ok( section, 'Family Relationships section exists' );
 	return section;
+}
+
+function familyControl( root, name ) {
+	const result = find( root, ( child ) => child.dataset?.familyControl === name );
+	assert.ok( result, name + ' family control exists' );
+	return result;
 }
 
 function familyRelationship( first, second, statements = {} ) {
@@ -271,6 +293,192 @@ test( 'refreshes family relationships after Subject changes without reacting to 
 	change( [ { type: 'childList', target: section, addedNodes: [ element( 'p' ) ], removedNodes: [] } ] );
 	await new Promise( ( resolve ) => setTimeout( resolve, 150 ) );
 	assert.equal( requests.length, count );
+} );
+
+test( 'creates a family relationship with the selected parent and optional properties', async () => {
+	const writes = [];
+	const { root, requests } = await setup( {
+		person: named( 'Person', 'Current' ),
+		other: { ...named( 'Person', 'Other' ), pageTitle: 'Other' },
+		org: named( 'Organization', 'Not a person' )
+	}, 'person', { writes, persistWrite: true } );
+	const section = familySection( root );
+	assert.equal( familyControl( section, 'create' ).textContent, 'Create family relationship' );
+	await familyControl( section, 'create' ).click();
+	await familyControl( section, 'search' ).click();
+	const query = requests.find( ( url ) => url.includes( '/subjects?' ) );
+	assert.equal( new URL( query, 'https://wiki.example' ).searchParams.get( 'schema' ), 'Person' );
+	const results = familyControl( section, 'results' );
+	assert.ok( !results.children.some( ( option ) => option.value === 'person' ) );
+	results.value = 'other';
+	results.change();
+	assert.equal( familyControl( section, 'save' ).disabled, true );
+	familyControl( section, 'relationship-type' ).value = 'oFamilyRel00001';
+	familyControl( section, 'relationship-type' ).change();
+	assert.equal( familyControl( section, 'parent' ).disabled, false );
+	assert.equal( familyControl( section, 'save' ).disabled, true );
+	familyControl( section, 'parent' ).value = 'selected';
+	familyControl( section, 'parent' ).change();
+	familyControl( section, 'start-date' ).value = '2000-01-02';
+	familyControl( section, 'end-date' ).value = '2010-03';
+	familyControl( section, 'details' ).value = 'Details about the relationship';
+	await familyControl( section, 'save' ).click();
+	assert.deepEqual( writes[ 0 ], {
+		schema: 'FamilyRelationship',
+		statements: {
+			'Person 1': { propertyType: 'relation', value: [ { target: 'other' } ] },
+			'Person 2': { propertyType: 'relation', value: [ { target: 'person' } ] },
+			'Relationship type': { propertyType: 'select', value: [ 'oFamilyRel00001' ] },
+			'Start date': { propertyType: 'date', value: [ '2000-01-02' ] },
+			'End date': { propertyType: 'date', value: [ '2010-03' ] },
+			Details: { propertyType: 'text', value: [ 'Details about the relationship' ] }
+		}
+	} );
+	assert.equal( familySection( root ).children[ 2 ].children[ 0 ].children[ 0 ].textContent, 'Other' );
+	assert.ok( find( familySection( root ), ( node ) => node.href === '/wiki/Special:Subject/new-link' ) );
+} );
+
+test( 'creates a Parent-Child with the current Person as parent and a Marriage without a parent', async () => {
+	for ( const relationshipType of [ 'oFamilyRel00001', 'oFamilyRel00002' ] ) {
+		const writes = [];
+		const { root } = await setup( {
+			person: named( 'Person', 'Current' ), other: named( 'Person', 'Other' )
+		}, 'person', { writes } );
+		const section = familySection( root );
+		await familyControl( section, 'create' ).click();
+		await familyControl( section, 'search' ).click();
+		familyControl( section, 'results' ).value = 'other';
+		familyControl( section, 'results' ).change();
+		familyControl( section, 'relationship-type' ).value = relationshipType;
+		familyControl( section, 'relationship-type' ).change();
+		if ( relationshipType === 'oFamilyRel00001' ) {
+			familyControl( section, 'parent' ).value = 'current';
+			familyControl( section, 'parent' ).change();
+		}
+		await familyControl( section, 'save' ).click();
+		assert.equal( writes[ 0 ].statements[ 'Person 1' ].value[ 0 ].target, 'person' );
+		assert.equal( writes[ 0 ].statements[ 'Person 2' ].value[ 0 ].target, 'other' );
+		assert.equal( writes[ 0 ].statements[ 'Relationship type' ].value[ 0 ], relationshipType );
+		assert.equal( writes[ 0 ].statements[ 'Start date' ], undefined );
+	}
+} );
+
+test( 'reports family Schema, search and server validation errors without losing the form', async () => {
+	const subjects = { person: named( 'Person', 'Current' ), other: named( 'Person', 'Other' ) };
+	const schemaFailure = await setup( subjects, 'person', { failFamilySchema: true } );
+	const failedSection = familySection( schemaFailure.root );
+	await familyControl( failedSection, 'create' ).click();
+	assert.match( familyControl( failedSection, 'status' ).textContent, /could not load.*schema/i );
+	assert.equal( familyControl( failedSection, 'save' ).disabled, true );
+
+	const options = { failSearch: true, writeError: {
+		message: 'Validation failed',
+		violations: [ { propertyName: 'Start date', code: 'invalid-date', severity: 'error', args: [] } ]
+	} };
+	const { root } = await setup( subjects, 'person', options );
+	const section = familySection( root );
+	await familyControl( section, 'create' ).click();
+	await familyControl( section, 'search' ).click();
+	assert.match( familyControl( section, 'status' ).textContent, /could not search/i );
+	options.failSearch = false;
+	await familyControl( section, 'search' ).click();
+	familyControl( section, 'results' ).value = 'other';
+	familyControl( section, 'results' ).change();
+	familyControl( section, 'relationship-type' ).value = 'oFamilyRel00002';
+	familyControl( section, 'relationship-type' ).change();
+	familyControl( section, 'start-date' ).value = 'not-a-date';
+	await familyControl( section, 'save' ).click();
+	assert.match( familyControl( section, 'status' ).textContent, /Start date.*invalid-date/i );
+	assert.equal( familyControl( section, 'start-date' ).value, 'not-a-date' );
+	assert.equal( familyControl( section, 'save' ).disabled, false );
+	familyControl( section, 'cancel' ).click();
+	assert.equal( familyControl( section, 'create' ).disabled, false );
+} );
+
+test( 'shows server validation while editing and warnings returned after creation', async () => {
+	const validations = [];
+	const violation = { propertyName: 'Start date', code: 'invalid-date', severity: 'error', args: [] };
+	const { root } = await setup( {
+		person: named( 'Person', 'Current' ), other: named( 'Person', 'Other' )
+	}, 'person', { validations, violations: [ violation ], writeViolations: [ violation ] } );
+	const section = familySection( root );
+	await familyControl( section, 'create' ).click();
+	await familyControl( section, 'search' ).click();
+	familyControl( section, 'results' ).value = 'other';
+	familyControl( section, 'results' ).change();
+	familyControl( section, 'relationship-type' ).value = 'oFamilyRel00002';
+	familyControl( section, 'relationship-type' ).change();
+	familyControl( section, 'start-date' ).value = 'bad';
+	familyControl( section, 'start-date' ).input();
+	await new Promise( ( resolve ) => setTimeout( resolve, 500 ) );
+	assert.equal( validations.at( -1 ).statements[ 'Start date' ].value[ 0 ], 'bad' );
+	assert.match( familyControl( section, 'validation' ).textContent, /Start date.*invalid-date/i );
+	assert.match( familyControl( section, 'start-date-error' ).textContent, /invalid-date/i );
+	await familyControl( section, 'save' ).click();
+	assert.match( section.children.at( -1 ).textContent, /Start date.*invalid-date/i );
+} );
+
+test( 'uses the current Schema options and refreshes an expired CSRF token', async () => {
+	const tokens = [];
+	const writes = [];
+	const familySchema = JSON.parse( fs.readFileSync( 'KnowledgeBase/Schema/FamilyRelationship.json', 'utf8' ) );
+	familySchema.propertyDefinitions[ 'Relationship type' ].options = [ { id: 'custom-parent', label: 'Parent-Child' } ];
+	const { root } = await setup( {
+		person: named( 'Person', 'Current' ), other: named( 'Person', 'Other' )
+	}, 'person', { familySchema, tokens, writes, failWrites: 1 } );
+	const section = familySection( root );
+	await familyControl( section, 'create' ).click();
+	await familyControl( section, 'search' ).click();
+	familyControl( section, 'results' ).value = 'other';
+	familyControl( section, 'results' ).change();
+	familyControl( section, 'relationship-type' ).value = 'custom-parent';
+	familyControl( section, 'relationship-type' ).change();
+	assert.equal( familyControl( section, 'parent' ).disabled, false );
+	familyControl( section, 'parent' ).value = 'selected';
+	familyControl( section, 'parent' ).change();
+	await familyControl( section, 'save' ).click();
+	assert.deepEqual( tokens, [ 'test-token', 'fresh-token' ] );
+	assert.equal( writes[ 1 ].statements[ 'Relationship type' ].value[ 0 ], 'custom-parent' );
+	assert.equal( writes[ 1 ].statements[ 'Person 1' ].value[ 0 ].target, 'other' );
+} );
+
+test( 'preserves a family creation form when the Subject view refreshes', async () => {
+	const { root, change } = await setup( {
+		person: named( 'Person', 'Current' ), other: named( 'Person', 'Other' )
+	}, 'person' );
+	const section = familySection( root );
+	await familyControl( section, 'create' ).click();
+	await familyControl( section, 'search' ).click();
+	familyControl( section, 'results' ).value = 'other';
+	familyControl( section, 'results' ).change();
+	familyControl( section, 'relationship-type' ).value = 'oFamilyRel00002';
+	familyControl( section, 'relationship-type' ).change();
+	familyControl( section, 'details' ).value = 'Draft details';
+	change();
+	await new Promise( ( resolve ) => setTimeout( resolve, 150 ) );
+	assert.equal( familyControl( section, 'results' ).value, 'other' );
+	assert.equal( familyControl( section, 'details' ).value, 'Draft details' );
+	assert.equal( familyControl( section, 'create' ).disabled, true );
+} );
+
+test( 'closes the family form after a successful save while the list refreshes', async () => {
+	let releaseRefresh;
+	const refreshWait = new Promise( ( resolve ) => { releaseRefresh = resolve; } );
+	const { root } = await setup( {
+		person: named( 'Person', 'Current' ), other: named( 'Person', 'Other' )
+	}, 'person', { refreshWait } );
+	const section = familySection( root );
+	await familyControl( section, 'create' ).click();
+	await familyControl( section, 'search' ).click();
+	familyControl( section, 'results' ).value = 'other';
+	familyControl( section, 'results' ).change();
+	familyControl( section, 'relationship-type' ).value = 'oFamilyRel00002';
+	familyControl( section, 'relationship-type' ).change();
+	const saving = familyControl( section, 'save' ).click();
+	await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+	assert.equal( find( section, ( node ) => node.dataset?.familyControl === 'save' ), undefined );
+	releaseRefresh();
+	await saving;
 } );
 
 function employmentControl( node, name ) {
