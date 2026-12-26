@@ -8,8 +8,9 @@ const read = ( ...parts ) => JSON.parse( fs.readFileSync( path.join( root, ...pa
 
 test( 'the Knowledge Base provides its own Schemas', () => {
 	assert.deepEqual( fs.readdirSync( path.join( root, 'Schema' ) ).sort(), [
-		'Country.json', 'EmploymentLink.json', 'Fact.json', 'ManagementLink.json',
-		'Organization.json', 'OwnershipLink.json', 'Person.json'
+		'Country.json', 'EmailAddress.json', 'EmploymentLink.json', 'Fact.json', 'FamilyRelationship.json',
+		'ManagementLink.json', 'Organization.json', 'OwnershipLink.json', 'Person.json', 'PhoneNumber.json',
+		'SocialNetworkProfile.json'
 	] );
 	assert.equal( read( 'Schema', 'Country.json' ).subjectsAreControlled, true );
 	assert.ok( read( 'Schema', 'Person.json' ).propertyDefinitions[ 'External ID' ] );
