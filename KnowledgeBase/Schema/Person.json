@@ -30,6 +30,16 @@
       "type": "date",
       "minimum": "1900-01-01"
     },
+    "Place of birth": {
+      "type": "text"
+    },
+    "Sex": {
+      "type": "select",
+      "options": [
+        { "id": "Male",    "label": "Male" },
+        { "id": "Female",   "label": "Female" }
+      ]
+    },
     "Tax number": {
       "type": "text"
     },
