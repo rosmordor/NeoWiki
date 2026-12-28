@@ -16,10 +16,10 @@ Add a multi-valued `Media` property to the Person Schema. Its values reference M
 file bytes. The references are stored with the Subject in the page's revision slot. Gallery display and editing use
 MediaWiki APIs and honor the permissions on the Subject's page and the file.
 
-Choose the reference format before implementation. It must handle renamed and deleted files, wiki export and import,
-and historical page revisions. A plain file title can become stale on rename; a MediaWiki page ID can change when a
-wiki is imported into a different installation. Define how historical revisions resolve file versions rather than
-assuming that a historical reference automatically displays historical bytes.
+Choose the reference format before implementation. It must handle deleted files, wiki export and import, and historical
+page revisions. Subject-associated files cannot be renamed as described below, but a MediaWiki page ID can still change
+when a wiki is imported into a different installation. Define how historical revisions resolve file versions rather
+than assuming that a historical reference automatically displays historical bytes.
 
 The gallery is initially enabled for Person, but its implementation should not be tied to the Person Schema. Removing
 a reference from one Subject does not automatically delete the file, which may be shared. Missing or inaccessible files
@@ -54,9 +54,21 @@ S3 needs a compatible backend and separate region and authentication configurati
 the repository. MediaWiki's own files that are not associated with a Subject still need a defined storage location.
 
 MediaWiki's standard upload handling does not preserve slashes as file-title hierarchy, and its normal repository layout
-does not provide entity-prefixed keys. A custom integration must handle temporary files, originals, thumbnails,
-transcodes, archived versions, moves, deletion and restoration. An existing backend may be reusable, but this is not
-established. Prove the mapping works with MediaWiki's repository operations before committing to it.
+does not provide Subject-prefixed keys. A custom integration must handle temporary files, originals, thumbnails,
+transcodes, archived versions, deletion and restoration. An existing backend may be reusable, but this is not established.
+Prove the mapping works with MediaWiki's repository operations before committing to it.
+
+### File titles and renaming
+
+Disable MediaWiki file-title renames for Subject-associated files. Enforce this on the server for all rename paths,
+including the API, rather than only hiding a UI control. The restriction applies regardless of the caller; unrelated
+MediaWiki files retain their normal rename behavior. Changing a displayed caption or label does not rename the file.
+
+The local prototype derives the Subject path from identifiers encoded in the file title, so a rename without those
+identifiers loses the association and moves the file to MediaWiki's ordinary layout. Its title format is experimental,
+not a committed reference format. Before implementation, define how the server recognizes associated files, including
+shared files and files whose references have been removed, and an administrator recovery procedure for mistakes.
+Recovery must not silently bypass the rename restriction.
 
 ### Security and operations
 
@@ -70,12 +82,13 @@ transfer, video processing and retained versions.
 
 ## Implementation plan
 
-1. **Prototype storage integration.** Test upload, thumbnail generation, rename, versioning, deletion and restoration
-   with the required paths on local storage and an S3-compatible backend. Determine how MediaWiki repository operations
-   map to paths, including files with no Subject. Stop for a design decision if the required layout cannot be supported.
-2. **Confirm data and lifecycle.** Decide the stored file reference format, migration and rename strategy, historical
-   revision behavior, shared-file ownership and cleanup after partial uploads. Obtain human confirmation for any change
-   to stored data formats or departure from an ADR.
+1. **Prototype storage integration.** Test upload, thumbnail generation, versioning, deletion and restoration with the
+   required paths on local storage and an S3-compatible backend. Test that Subject-associated file renames are rejected
+   and unrelated file renames still work, including via the API. Determine how MediaWiki repository operations map to
+   paths, including files with no Subject. Stop for a design decision if the required layout cannot be supported.
+2. **Confirm data and lifecycle.** Decide the stored file reference format, migration, association identification and
+   administrator recovery procedure, historical revision behavior, shared-file ownership and cleanup after partial
+   uploads. Obtain human confirmation for any change to stored data formats or departure from an ADR.
 3. **Implement storage and security.** Add configuration and the proven adapter or repository integration. Enforce
    authorization and validate uploads and paths. Document deployment, backup and recovery.
 4. **Add the data model.** Add the multi-valued property and a safe update procedure for existing Person Schemas.
@@ -84,9 +97,9 @@ transfer, video processing and retained versions.
    states. Handle multiple photos without overwriting existing files.
 6. **Add video support.** Configure and test supported formats, playback, upload limits and any required background
    transcoding.
-7. **Validate and deploy.** Work test-first. Cover filename collisions, permissions, partial failures, file moves,
-   missing files, shared files, historical revisions, and both storage backends. Run `make ci` and `make tsci` in the
-   development stack, and document any checks that cannot run.
+7. **Validate and deploy.** Work test-first. Cover filename collisions, permissions, partial failures, rename rejection
+   and unaffected unrelated file renames, missing files, shared files, historical revisions, and both storage backends.
+   Run `make ci` and `make tsci` in the development stack, and document any checks that cannot run.
 
 ## Relevant architecture
 
