@@ -9,18 +9,17 @@ The experiment encodes a Subject ID and media ID in a globally unique MediaWiki 
 short example IDs are for the experiment only. MediaWiki retains its normal layout for unrelated files.
 Archived versions, thumbnails and deleted files use separate MediaWiki storage zones.
 
-The integration test exercises `LocalFile` upload, re-upload, thumbnail creation and purge, an encoded-title
-rename, delete and restore, and files belonging to different Subjects or media IDs. It checks generated
-original, thumbnail and archived URLs against the filesystem, but does not start a web server. The
-experiment has not tested the upload API, browser access, transcodes, security, concurrent operations,
-restarts or S3.
+The integration test exercises `LocalFile` upload, re-upload, thumbnail creation and purge, delete and
+restore, and files belonging to different Subjects or media IDs. It checks generated original, thumbnail
+and archived URLs against the filesystem, but does not start a web server. The experiment has not tested
+the upload API, browser access, transcodes, security, concurrent operations, restarts or S3.
 
-**Important limitation:** a normal MediaWiki rename to a title without the encoded IDs moves the file
-back into MediaWiki's ordinary hashed layout. The test records this behavior; it does not meet the
-desired Subject layout. A durable association between file identity and Subject/media IDs, or a rename
-flow that preserves those IDs, needs design and validation before implementation for a real wiki.
-The experimental title convention could also collide with ordinary wiki file titles. Do not configure
-this repository or backend in a live wiki.
+The test registers a prototype move guard: MediaWiki page and API moves of encoded titles are rejected,
+including by administrators, and unrelated file moves still work. Direct `LocalFile::move` calls are also
+rejected. The guard is registered only by the test, not the running wiki. It identifies associated files
+solely by the experimental title convention, which can collide with ordinary wiki file titles. A real
+integration needs a durable way to identify associated files and an administrator recovery procedure.
+Do not configure this repository or backend in a live wiki.
 
 ## Run the experiment
 

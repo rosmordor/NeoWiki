@@ -1,5 +1,21 @@
 <?php
 
+class PrototypeMediaMoveGuard {
+	public static function isSubjectFileName( string $name ): bool {
+		return (bool)preg_match( '/^Nwp-(persons|organizations)-([A-Za-z0-9]+)-([A-Za-z0-9]+)-.+$/D', $name );
+	}
+
+	public static function onMovePageIsValidMove( $oldTitle, $newTitle, $status ): void {
+		if ( $oldTitle->inNamespace( NS_FILE ) && self::isSubjectFileName( $oldTitle->getDBkey() ) ) {
+			$status->fatal( self::renameError() );
+		}
+	}
+
+	public static function renameError(): MediaWiki\Language\RawMessage {
+		return new MediaWiki\Language\RawMessage( 'Subject-associated files cannot be renamed.' );
+	}
+}
+
 class PrototypeMediaRepo extends LocalRepo {
 	protected $fileFactory = [ PrototypeLocalFile::class, 'newFromTitle' ];
 	protected $fileFactoryKey = [ PrototypeLocalFile::class, 'newFromKey' ];
@@ -9,7 +25,8 @@ class PrototypeMediaRepo extends LocalRepo {
 	protected $oldFileFromRowFactory = [ PrototypeOldLocalFile::class, 'newFromRow' ];
 
 	public function getHashPath( $name ) {
-		if ( preg_match( '/^Nwp-(persons|organizations)-([A-Za-z0-9]+)-([A-Za-z0-9]+)-.+$/D', $name, $parts ) ) {
+		if ( PrototypeMediaMoveGuard::isSubjectFileName( $name ) ) {
+			$parts = explode( '-', $name, 5 );
 			return "$parts[1]/$parts[2]/$parts[3]/";
 		}
 
@@ -47,6 +64,13 @@ trait PrototypeMediaUrls {
 
 class PrototypeLocalFile extends LocalFile {
 	use PrototypeMediaUrls;
+
+	public function move( $target ) {
+		if ( PrototypeMediaMoveGuard::isSubjectFileName( $this->getName() ) ) {
+			return MediaWiki\Status\Status::newFatal( PrototypeMediaMoveGuard::renameError() );
+		}
+		return parent::move( $target );
+	}
 
 	public function getUrlRel() {
 		return $this->getHashPath() . rawurlencode( $this->prototypePhysicalName( $this->getName() ) );

@@ -1,6 +1,8 @@
 <?php
 
 use MediaWiki\FileBackend\FileBackendGroup;
+use MediaWiki\Api\ApiUsageException;
+use MediaWiki\Tests\Api\ApiTestCase;
 use MediaWiki\Title\Title;
 use MediaWiki\WikiMap\WikiMap;
 use Wikimedia\FileBackend\FileBackend;
@@ -11,7 +13,7 @@ require_once __DIR__ . '/PrototypeMediaRepo.php';
 /**
  * @group Database
  */
-class PrototypeMediaRepoTest extends MediaWikiIntegrationTestCase {
+class PrototypeMediaRepoTest extends ApiTestCase {
 	private string $root;
 	private PrototypeMediaRepo $repo;
 
@@ -52,6 +54,7 @@ class PrototypeMediaRepoTest extends MediaWikiIntegrationTestCase {
 		);
 		$this->setService( 'FileBackendGroup', $backendGroup );
 		$this->repo = $group->getLocalRepo();
+		$this->setTemporaryHook( 'MovePageIsValidMove', [ PrototypeMediaMoveGuard::class, 'onMovePageIsValidMove' ] );
 	}
 
 	public function testUploadUsesSubjectPath(): void {
@@ -108,22 +111,63 @@ class PrototypeMediaRepoTest extends MediaWikiIntegrationTestCase {
 		$this->assertFileDoesNotExist( $physicalPath );
 	}
 
-	public function testEncodedRenameMovesCurrentAndArchivedVersions(): void {
+	public function testDirectRenameRejectsSubjectFileAndKeepsVersions(): void {
 		$file = $this->upload( 'Nwp-persons-s123-m456-photo.png', 'rgb-png.png' );
 		$file = $this->upload( 'Nwp-persons-s123-m456-photo.png', 'greyscale-png.png' );
 		$this->assertCount( 1, glob( $this->root . '/public/archive/persons/s123/m456/*' ) );
 		$status = $file->move( Title::makeTitle( NS_FILE, 'Nwp-persons-s123-m456-renamed.png' ) );
-		$this->assertStatusGood( $status );
-		$this->assertFileDoesNotExist( $this->root . '/public/persons/s123/m456/photo.png' );
-		$this->assertFileExists( $this->root . '/public/persons/s123/m456/renamed.png' );
-		$this->assertCount( 1, glob( $this->root . '/public/archive/persons/s123/m456/*!renamed.png' ) );
+		$this->assertFalse( $status->isOK() );
+		$this->assertFileExists( $this->root . '/public/persons/s123/m456/photo.png' );
+		$this->assertFileDoesNotExist( $this->root . '/public/persons/s123/m456/renamed.png' );
+		$this->assertCount( 1, glob( $this->root . '/public/archive/persons/s123/m456/*!photo.png' ) );
 	}
 
-	public function testOrdinaryRenameFallsBackToMediaWikiLayout(): void {
+	public function testApiRejectsSubjectFileRename(): void {
 		$file = $this->upload( 'Nwp-persons-s123-m456-photo.png', 'rgb-png.png' );
-		$this->assertStatusGood( $file->move( Title::makeTitle( NS_FILE, 'Renamed.png' ) ) );
-		$this->assertFileDoesNotExist( $this->root . '/public/persons/s123/m456/Renamed.png' );
-		$this->assertFileExists( $this->root . '/public/' . $file->getRel() );
+		$source = $file->getTitle();
+		$requests = [
+			[ 'from' => $source->getPrefixedText(), 'to' => 'File:Renamed.png' ],
+			[ 'from' => $source->getPrefixedText(), 'to' => 'File:Nwp-persons-s123-m456-renamed.png' ],
+			[ 'fromid' => $source->getArticleID(), 'to' => 'File:Renamed by id.png' ],
+		];
+		foreach ( $requests as $request ) {
+			try {
+				$this->doApiRequestWithToken( [
+					'action' => 'move',
+				] + $request );
+				$this->fail( 'The API accepted a Subject-associated file rename.' );
+			} catch ( ApiUsageException $error ) {
+				$this->assertStringContainsString(
+					'Subject-associated files cannot be renamed',
+					$error->getStatusValue()->getMessages()[0]->text()
+				);
+			}
+			$this->assertFileExists( $this->root . '/public/persons/s123/m456/photo.png' );
+			$this->assertTrue( $source->exists() );
+			$this->assertFalse( Title::newFromText( $request['to'] )->exists() );
+		}
+	}
+
+	public function testMovePageRejectsOrganizationFileRename(): void {
+		$file = $this->upload( 'Nwp-organizations-s123-m456-photo.png', 'rgb-png.png' );
+		$status = $this->getServiceContainer()->getMovePageFactory()
+			->newMovePage( $file->getTitle(), Title::makeTitle( NS_FILE, 'Renamed.png' ) )
+			->move( $this->getTestSysop()->getUser() );
+		$this->assertFalse( $status->isOK() );
+		$this->assertFileExists( $this->root . '/public/organizations/s123/m456/photo.png' );
+		$this->assertTrue( $file->getTitle()->exists() );
+	}
+
+	public function testApiAllowsUnassociatedFileRename(): void {
+		$file = $this->upload( 'Ordinary.png', 'rgb-png.png' );
+		[ $result ] = $this->doApiRequestWithToken( [
+			'action' => 'move',
+			'from' => $file->getTitle()->getPrefixedText(),
+			'to' => 'File:Ordinary renamed.png',
+		] );
+		$this->assertSame( 'File:Ordinary renamed.png', $result['move']['to'] );
+		$renamed = $this->repo->newFile( Title::makeTitle( NS_FILE, 'Ordinary renamed.png' ) );
+		$this->assertFileExists( $this->root . '/public/' . $renamed->getRel() );
 	}
 
 	public function testArchivedFileUrlMatchesStoredPath(): void {
