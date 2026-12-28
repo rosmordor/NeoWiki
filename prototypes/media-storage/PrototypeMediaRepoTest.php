@@ -1,0 +1,175 @@
+<?php
+
+use MediaWiki\FileBackend\FileBackendGroup;
+use MediaWiki\Title\Title;
+use MediaWiki\WikiMap\WikiMap;
+use Wikimedia\FileBackend\FileBackend;
+use Wikimedia\Mime\MimeAnalyzer;
+
+require_once __DIR__ . '/PrototypeMediaRepo.php';
+
+/**
+ * @group Database
+ */
+class PrototypeMediaRepoTest extends MediaWikiIntegrationTestCase {
+	private string $root;
+	private PrototypeMediaRepo $repo;
+
+	protected function setUp(): void {
+		parent::setUp();
+		if (
+			getenv( 'NEOWIKI_MEDIA_PROTOTYPE' ) !== '1' ||
+			!str_starts_with( realpath( MW_CONFIG_FILE ) ?: '', '/tmp/neowiki-media-prototype-' ) ||
+			$this->getDb()->getType() !== 'sqlite'
+		) {
+			$this->markTestSkipped( 'Run only against the isolated SQLite prototype wiki.' );
+		}
+
+		$this->root = $this->getNewTempDirectory();
+		$backend = new PrototypeMediaBackend( [
+			'name' => 'prototype-backend',
+			'wikiId' => WikiMap::getCurrentWikiId(),
+			'containerPaths' => [
+				'prototype-public' => $this->root . '/public',
+				'prototype-thumb' => $this->root . '/thumb',
+				'prototype-deleted' => $this->root . '/deleted',
+				'prototype-temp' => $this->root . '/temp',
+				'prototype-transcoded' => $this->root . '/transcoded',
+			],
+		] );
+		$group = new RepoGroup( [
+			'class' => PrototypeMediaRepo::class,
+			'name' => 'prototype',
+			'backend' => $backend,
+			'url' => '/prototype',
+			'hashLevels' => 2,
+		], [], $this->getServiceContainer()->getMainWANObjectCache(), $this->createMock( MimeAnalyzer::class ) );
+		$this->setService( 'RepoGroup', $group );
+		$backendGroup = $this->createNoOpMock( FileBackendGroup::class, [ 'backendFromPath' ] );
+		$backendGroup->method( 'backendFromPath' )->willReturnCallback(
+			static fn ( string $path ): ?FileBackend =>
+				str_starts_with( $path, 'mwstore://prototype-backend/' ) ? $backend : null
+		);
+		$this->setService( 'FileBackendGroup', $backendGroup );
+		$this->repo = $group->getLocalRepo();
+	}
+
+	public function testUploadUsesSubjectPath(): void {
+		$file = $this->repo->newFile( Title::makeTitle( NS_FILE, 'Nwp-persons-s123-m456-photo.png' ) );
+		$source = MW_INSTALL_PATH . '/tests/phpunit/data/media/rgb-png.png';
+		$this->assertFileExists( $source );
+		$status = $file->upload( $source, 'upload', 'photo', 0, false, false, $this->getTestUser()->getUser() );
+		$this->assertStatusGood( $status );
+		$this->assertFileExists( $this->root . '/public/persons/s123/m456/photo.png' );
+		$this->assertSame( file_get_contents( $source ), file_get_contents( $this->root . '/public/persons/s123/m456/photo.png' ) );
+	}
+
+	public function testOriginalUrlMatchesStoredPath(): void {
+		$file = $this->upload( 'Nwp-persons-s123-m456-photo.png', 'Png-native-test.png' );
+		$this->assertSame( '/prototype/persons/s123/m456/photo.png', $file->getUrl() );
+	}
+
+	public function testSameFilenameForDifferentSubjects(): void {
+		$this->upload( 'Nwp-persons-s123-m456-photo.png', 'rgb-png.png' );
+		$this->upload( 'Nwp-persons-s999-m789-photo.png', 'greyscale-png.png' );
+		$this->assertFileExists( $this->root . '/public/persons/s123/m456/photo.png' );
+		$this->assertFileExists( $this->root . '/public/persons/s999/m789/photo.png' );
+		$this->assertNotSame(
+			file_get_contents( $this->root . '/public/persons/s123/m456/photo.png' ),
+			file_get_contents( $this->root . '/public/persons/s999/m789/photo.png' )
+		);
+	}
+
+	public function testSameFilenameForDifferentMediaOnOneSubject(): void {
+		$this->upload( 'Nwp-persons-s123-m456-photo.png', 'rgb-png.png' );
+		$this->upload( 'Nwp-persons-s123-m789-photo.png', 'greyscale-png.png' );
+		$this->assertFileExists( $this->root . '/public/persons/s123/m456/photo.png' );
+		$this->assertFileExists( $this->root . '/public/persons/s123/m789/photo.png' );
+		$this->assertNotSame(
+			file_get_contents( $this->root . '/public/persons/s123/m456/photo.png' ),
+			file_get_contents( $this->root . '/public/persons/s123/m789/photo.png' )
+		);
+	}
+
+	public function testOrganizationPath(): void {
+		$this->upload( 'Nwp-organizations-s1ab2cd3ef4gh5i-m456-photo.png', 'rgb-png.png' );
+		$this->assertFileExists( $this->root . '/public/organizations/s1ab2cd3ef4gh5i/m456/photo.png' );
+	}
+
+	public function testThumbnailIsGenerated(): void {
+		$file = $this->upload( 'Nwp-persons-s123-m456-photo.png', 'Png-native-test.png' );
+		$thumb = $file->transform( [ 'width' => 80 ], File::RENDER_NOW | File::RENDER_FORCE );
+		$this->assertFalse( $thumb->isError() );
+		$this->assertFileExists( $thumb->getLocalCopyPath() );
+		$this->assertStringStartsWith( '/prototype/thumb/', $thumb->getUrl() );
+		$physicalPath = $this->root . '/thumb/' . substr( $thumb->getUrl(), strlen( '/prototype/thumb/' ) );
+		$this->assertFileExists( $physicalPath );
+		$file->purgeThumbnails();
+		$this->assertFileDoesNotExist( $physicalPath );
+	}
+
+	public function testEncodedRenameMovesCurrentAndArchivedVersions(): void {
+		$file = $this->upload( 'Nwp-persons-s123-m456-photo.png', 'rgb-png.png' );
+		$file = $this->upload( 'Nwp-persons-s123-m456-photo.png', 'greyscale-png.png' );
+		$this->assertCount( 1, glob( $this->root . '/public/archive/persons/s123/m456/*' ) );
+		$status = $file->move( Title::makeTitle( NS_FILE, 'Nwp-persons-s123-m456-renamed.png' ) );
+		$this->assertStatusGood( $status );
+		$this->assertFileDoesNotExist( $this->root . '/public/persons/s123/m456/photo.png' );
+		$this->assertFileExists( $this->root . '/public/persons/s123/m456/renamed.png' );
+		$this->assertCount( 1, glob( $this->root . '/public/archive/persons/s123/m456/*!renamed.png' ) );
+	}
+
+	public function testOrdinaryRenameFallsBackToMediaWikiLayout(): void {
+		$file = $this->upload( 'Nwp-persons-s123-m456-photo.png', 'rgb-png.png' );
+		$this->assertStatusGood( $file->move( Title::makeTitle( NS_FILE, 'Renamed.png' ) ) );
+		$this->assertFileDoesNotExist( $this->root . '/public/persons/s123/m456/Renamed.png' );
+		$this->assertFileExists( $this->root . '/public/' . $file->getRel() );
+	}
+
+	public function testArchivedFileUrlMatchesStoredPath(): void {
+		$this->upload( 'Nwp-persons-s123-m456-photo.png', 'rgb-png.png' );
+		$file = $this->upload( 'Nwp-persons-s123-m456-photo.png', 'greyscale-png.png' );
+		$archive = $this->getDb()->newSelectQueryBuilder()
+			->select( 'oi_archive_name' )
+			->from( 'oldimage' )
+			->where( [ 'oi_name' => $file->getName() ] )
+			->caller( __METHOD__ )->fetchField();
+		$oldFile = $this->repo->newFromArchiveName( $file->getTitle(), $archive );
+		$this->assertStringStartsWith( '/prototype/', $oldFile->getUrl() );
+		$this->assertFileExists(
+			$this->root . '/public/' . rawurldecode( substr( $oldFile->getUrl(), strlen( '/prototype/' ) ) )
+		);
+	}
+
+	public function testUnassociatedFileKeepsMediaWikiLayout(): void {
+		$file = $this->upload( 'Ordinary.png', 'rgb-png.png' );
+		$this->assertFileExists( $this->root . '/public/' . $file->getRel() );
+	}
+
+	public function testDeleteAndRestore(): void {
+		$file = $this->upload( 'Nwp-persons-s123-m456-photo.png', 'rgb-png.png' );
+		$file = $this->upload( 'Nwp-persons-s123-m456-photo.png', 'greyscale-png.png' );
+		$this->assertStatusGood( $file->deleteFile( 'test', $this->getTestUser()->getUser() ) );
+		$this->assertFileDoesNotExist( $this->root . '/public/persons/s123/m456/photo.png' );
+		$this->assertStatusGood( $file->restore() );
+		$this->assertFileExists( $this->root . '/public/persons/s123/m456/photo.png' );
+		$archive = glob( $this->root . '/public/archive/persons/s123/m456/*' );
+		$this->assertCount( 1, $archive );
+		$this->assertSame(
+			file_get_contents( MW_INSTALL_PATH . '/tests/phpunit/data/media/greyscale-png.png' ),
+			file_get_contents( $this->root . '/public/persons/s123/m456/photo.png' )
+		);
+		$this->assertSame(
+			file_get_contents( MW_INSTALL_PATH . '/tests/phpunit/data/media/rgb-png.png' ),
+			file_get_contents( $archive[0] )
+		);
+	}
+
+	private function upload( string $title, string $fixture ): LocalFile {
+		$file = $this->repo->newFile( Title::makeTitle( NS_FILE, $title ) );
+		$source = MW_INSTALL_PATH . '/tests/phpunit/data/media/' . $fixture;
+		$status = $file->upload( $source, 'upload', 'photo', 0, false, false, $this->getTestUser()->getUser() );
+		$this->assertStatusGood( $status );
+		return $file;
+	}
+}
