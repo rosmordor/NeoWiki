@@ -1,8 +1,8 @@
 # Local media storage experiment
 
 This is an isolated experiment, not a NeoWiki extension or a deployable storage adapter. It is not
-registered in the running wiki. It uses a temporary SQLite wiki and a temporary filesystem repository.
-It does not choose the format of a stored Subject reference.
+registered in the running wiki. It uses temporary SQLite wikis with either filesystem storage or an
+S3-compatible MinIO server. It does not choose the format of a stored Subject reference.
 
 The experiment encodes a Subject ID and media ID in a globally unique MediaWiki file title. For example,
 `Nwp-persons-s123-m456-photo.png` is mapped to `persons/s123/m456/photo.png`; the title convention and
@@ -13,8 +13,11 @@ The integration test exercises `LocalFile` upload, re-upload, thumbnail creation
 restore, and files belonging to different Subjects or media IDs. A separate browser test uses real
 multipart uploads through the MediaWiki API in a disposable wiki. It checks the stored paths, HTTP
 responses, original bytes and browser rendering of originals and MediaWiki-generated thumbnails for
-two Subjects uploading different files with the same original filename. It does not test transcodes,
-security, concurrent operations, restarts or S3.
+two Subjects uploading different files with the same original filename. A separate S3-compatible
+test covers uploads, thumbnail generation and purge, MediaWiki file versions, deletion and restoration,
+the rename guard and unrelated files. Originals and archives use the Subject path; deleted versions use
+MediaWiki's content-hashed keys in the deleted zone. The experiment does not test Amazon S3, S3 bucket
+versioning, transcodes, security, concurrent operations or restarts.
 
 The test registers a prototype move guard: MediaWiki page and API moves of encoded titles are rejected,
 including by administrators, and unrelated file moves still work. Direct `LocalFile::move` calls are also
@@ -42,6 +45,32 @@ and creates its SQLite wiki and media inside the container. It mounts the protot
 vendor dependencies read-only; it does not mount the running wiki's configuration or media. Anonymous
 uploads are enabled **only in this disposable wiki**. Its minimal media server is for the test and
 does not provide authorization or production privacy guarantees.
+
+## Run the S3-compatible experiment
+
+The test uses the development MediaWiki image and vendor dependencies, MinIO
+`RELEASE.2025-04-22T22-12-26Z`, MediaWiki Extension:AWS 0.15.0, AWS SDK for PHP 3.416.0 and OpenSSL.
+The default MinIO image is `docker.io/coollabsio/minio:RELEASE.2025-04-22T22-12-26Z`, a
+community-published image. Prepare the two PHP dependencies outside the wiki:
+
+```sh
+deps="$(mktemp -d)" &&
+git clone --depth 1 --branch v0.15.0 https://github.com/edwardspec/mediawiki-aws-s3.git "$deps/AWS" &&
+test "$(git -C "$deps/AWS" rev-parse HEAD)" = 80f1c7b60c0d2e4186370962147c7068fe790d59 &&
+curl -fsSL https://github.com/aws/aws-sdk-php/releases/download/3.416.0/aws.zip -o "$deps/aws.zip" &&
+printf '%s  %s\n' 88ca925a6f372dc32e0768f0ee074f8f9211794e903c01c9d57599a6d406e0ee "$deps/aws.zip" | shasum -a 256 -c &&
+mkdir "$deps/sdk" &&
+unzip -q "$deps/aws.zip" -d "$deps/sdk" &&
+MEDIA_S3_EXTENSION_DIR="$deps/AWS" MEDIA_S3_SDK_DIR="$deps/sdk" \
+  sh prototypes/media-storage/run-s3-experiment.sh
+```
+
+The runner creates its own internal container network, MinIO server and SQLite wiki; it publishes no
+ports and removes those resources afterward. It generates throwaway credentials and does not connect to
+an AWS account. The development wiki's configuration and media are not mounted. `MEDIA_S3_IMAGE` and
+`MEDIA_PROTOTYPE_IMAGE` can select locally available image names. The dependencies in the temporary
+directory remain for reuse; remove only that directory when finished. MinIO does not verify Amazon S3
+provider behavior, IAM, encryption or private-media authorization.
 
 ## Run the integration experiment
 

@@ -85,8 +85,8 @@ class PrototypeOldLocalFile extends OldLocalFile {
 	}
 }
 
-class PrototypeMediaBackend extends Wikimedia\FileBackend\FSFileBackend {
-	protected function resolveContainerPath( $container, $relStoragePath ) {
+trait PrototypeMediaPathMapping {
+	protected function resolveContainerPath( $container, $relStoragePath ): ?string {
 		$path = parent::resolveContainerPath( $container, $relStoragePath );
 		if ( $path === null ) {
 			return null;
@@ -112,4 +112,8 @@ class PrototypeMediaBackend extends Wikimedia\FileBackend\FSFileBackend {
 
 		return parent::resolveContainerPath( $container, implode( '/', $segments ) );
 	}
+}
+
+class PrototypeMediaBackend extends Wikimedia\FileBackend\FSFileBackend {
+	use PrototypeMediaPathMapping;
 }
