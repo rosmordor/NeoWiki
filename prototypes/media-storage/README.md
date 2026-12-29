@@ -10,9 +10,11 @@ short example IDs are for the experiment only. MediaWiki retains its normal layo
 Archived versions, thumbnails and deleted files use separate MediaWiki storage zones.
 
 The integration test exercises `LocalFile` upload, re-upload, thumbnail creation and purge, delete and
-restore, and files belonging to different Subjects or media IDs. It checks generated original, thumbnail
-and archived URLs against the filesystem, but does not start a web server. The experiment has not tested
-the upload API, browser access, transcodes, security, concurrent operations, restarts or S3.
+restore, and files belonging to different Subjects or media IDs. A separate browser test uses real
+multipart uploads through the MediaWiki API in a disposable wiki. It checks the stored paths, HTTP
+responses, original bytes and browser rendering of originals and MediaWiki-generated thumbnails for
+two Subjects uploading different files with the same original filename. It does not test transcodes,
+security, concurrent operations, restarts or S3.
 
 The test registers a prototype move guard: MediaWiki page and API moves of encoded titles are rejected,
 including by administrators, and unrelated file moves still work. Direct `LocalFile::move` calls are also
@@ -21,7 +23,27 @@ solely by the experimental title convention, which can collide with ordinary wik
 integration needs a durable way to identify associated files and an administrator recovery procedure.
 Do not configure this repository or backend in a live wiki.
 
-## Run the experiment
+## Run the browser experiment
+
+The test needs the development MediaWiki image and its installed vendor dependencies, Node.js 20+, Docker
+(or a compatible CLI), and Chrome. Install the existing browser-test dependencies if needed:
+
+```sh
+npm ci --prefix tests/e2e --no-audit --no-fund
+node prototypes/media-storage/BrowserPrototypeTest.mjs
+```
+
+On macOS the test uses Google Chrome from `/Applications`; set `CHROME_BIN` to use another browser
+executable. On other platforms it uses Playwright's installed Chromium unless `CHROME_BIN` is set.
+Set `MEDIA_PROTOTYPE_IMAGE` if the development image is not named `neowiki-neowiki-mediawiki:latest`.
+
+The test starts and removes its own container, publishes its test server on a random loopback port,
+and creates its SQLite wiki and media inside the container. It mounts the prototype and MediaWiki
+vendor dependencies read-only; it does not mount the running wiki's configuration or media. Anonymous
+uploads are enabled **only in this disposable wiki**. Its minimal media server is for the test and
+does not provide authorization or production privacy guarantees.
+
+## Run the integration experiment
 
 Use the running development MediaWiki container, substituting its name and a disposable test-only
 administrator password below. Create a **new**, empty directory; do not use a directory belonging to
