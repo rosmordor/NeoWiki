@@ -48,6 +48,14 @@ an unrelated readable Subject as authorization. Missing, mismatched and inaccess
 titles, versions or other restricted information. Readers of a Subject page can nevertheless see the opaque IDs and
 the number of references in its raw JSON; this exposure is accepted.
 
+An isolated [privacy experiment](../../prototypes/media-storage/README.md#run-the-metadata-privacy-experiment)
+found that a page-read permission hook alone does not hide metadata titles from `list=allpages` or indexed search
+results. The storage integration must not rely on that hook alone. MediaWiki also warns against relying on
+[per-page read access extensions](https://www.mediawiki.org/wiki/Security_issues_with_authorization_extensions)
+to protect private content in an otherwise public wiki. A separate private metadata wiki is being
+[prototyped](../../prototypes/media-storage/README.md#run-the-separate-metadata-wiki-experiment); it is not yet a
+production decision.
+
 Each attachment is pinned to the selected file version until an editor explicitly updates it. Updating it creates a
 new reference and leaves the old mapping available to old page revisions. A historical page revision must display
 the version that revision selected, not silently substitute the latest version. If that version is deleted,
@@ -69,6 +77,8 @@ and fingerprints; do not depend on MediaWiki page IDs, which can change between 
 conflicting title, reference ID or version, do not overwrite or silently substitute another file: report the conflict
 and leave the reference unresolved until an administrator resolves it. Missing metadata or file versions are likewise
 unavailable. The export/import mechanism and these guarantees still need implementation and testing.
+The [separate-wiki experiment](../../prototypes/media-storage/README.md#run-the-separate-metadata-wiki-experiment)
+also found that its Action API export transfers only the current metadata revision, so it is not a full-history backup.
 
 ### User interface
 
@@ -101,7 +111,9 @@ the repository. MediaWiki's own files that are not associated with a Subject sti
 MediaWiki's standard upload handling does not preserve slashes as file-title hierarchy, and its normal repository layout
 does not provide Subject-prefixed keys. The local and MinIO prototypes exercised originals, thumbnails, archived
 versions, deletion and restoration, but not transcodes, security or Amazon S3. Their title-based mapping must be
-redesigned for the protected metadata model and tested again before production integration.
+redesigned for the protected metadata model and tested again before production integration. Their media URLs expose
+the Subject-based storage path, so private delivery must not expose those URLs to readers who cannot read the original
+Subject.
 
 ### File titles and renaming
 

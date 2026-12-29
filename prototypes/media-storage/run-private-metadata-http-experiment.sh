@@ -1,0 +1,63 @@
+#!/bin/sh
+set -eu
+
+root="$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)"
+image="${MEDIA_PROTOTYPE_IMAGE:-neowiki-neowiki-mediawiki:latest}"
+
+docker run --rm --network none \
+	--mount "type=bind,source=$root/prototypes/media-storage,target=/prototype,readonly" \
+	--mount "type=bind,source=$root/Docker/mediawiki/vendor,target=/var/www/html/w/vendor,readonly" \
+	-e NEOWIKI_PRIVATE_METADATA_HTTP_TEST=1 -e MW_SKIP_EXTERNAL_DEPENDENCIES=1 \
+	--entrypoint /bin/sh "$image" -c '
+		set -eu
+		cd /var/www/html/w
+		subject=/tmp/neowiki-media-prototype-subject-http
+		metadata=/tmp/neowiki-media-prototype-metadata-http
+		restore=/tmp/neowiki-media-prototype-restore-http
+		mkdir "$subject" "$metadata" "$restore"
+		export NEOWIKI_PROTOTYPE_PASSWORD="$(php -r '"'"'echo bin2hex(random_bytes(16));'"'"')"
+		for wiki in subject metadata restore; do
+			if [ "$wiki" = subject ]; then
+				root="$subject"
+				port=8081
+			elif [ "$wiki" = metadata ]; then
+				root="$metadata"
+				port=8082
+			else
+				root="$restore"
+				port=8083
+			fi
+			MW_CONFIG_FILE="$root/LocalSettings.php" php maintenance/run.php install \
+				--dbtype sqlite --dbname prototype --dbpath "$root" --confpath "$root" \
+				--server "http://127.0.0.1:$port" --scriptpath /w \
+				--pass "$NEOWIKI_PROTOTYPE_PASSWORD" "Prototype $wiki" PrototypeAdmin >/dev/null
+		done
+		printf "\nrequire \"/prototype/PrivateMetadataSettings.php\";\n" >> "$metadata/LocalSettings.php"
+		printf "\nrequire \"/prototype/PrivateMetadataSettings.php\";\n" >> "$restore/LocalSettings.php"
+		MW_CONFIG_FILE="$subject/LocalSettings.php" \
+			php -S 127.0.0.1:8081 -t /var/www/html >"$subject/server.log" 2>&1 &
+		subject_pid=$!
+		MW_CONFIG_FILE="$metadata/LocalSettings.php" NEOWIKI_PRIVATE_METADATA=1 \
+			php -S 127.0.0.1:8082 -t /var/www/html >"$metadata/server.log" 2>&1 &
+		metadata_pid=$!
+		MW_CONFIG_FILE="$restore/LocalSettings.php" NEOWIKI_PRIVATE_METADATA=1 \
+			php -S 127.0.0.1:8083 -t /var/www/html >"$restore/server.log" 2>&1 &
+		restore_pid=$!
+		cleanup() {
+			kill "$subject_pid" "$metadata_pid" "$restore_pid" 2>/dev/null || true
+			wait "$subject_pid" "$metadata_pid" "$restore_pid" 2>/dev/null || true
+		}
+		trap cleanup EXIT
+		for port in 8081 8082 8083; do
+			attempt=0
+			until curl -fs -o /dev/null "http://127.0.0.1:$port/w/api.php?action=query&meta=siteinfo&format=json"; do
+				attempt=$((attempt + 1))
+				if [ "$attempt" -ge 60 ]; then
+					echo "Prototype wiki on port $port did not start" >&2
+					exit 1
+				fi
+				sleep 1
+			done
+		done
+		php -d zend.exception_ignore_args=1 /prototype/PrivateMetadataHttpTest.php
+	'

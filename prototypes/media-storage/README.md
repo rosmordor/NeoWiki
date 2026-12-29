@@ -1,8 +1,8 @@
 # Local media storage experiment
 
-This is an isolated experiment, not a NeoWiki extension or a deployable storage adapter. It is not
-registered in the running wiki. It uses temporary SQLite wikis with either filesystem storage or an
-S3-compatible MinIO server. It does not choose the format of a stored Subject reference.
+These are isolated experiments, not a NeoWiki extension or a deployable storage adapter. They are not
+registered in the running wiki. The storage experiment uses temporary SQLite wikis with either filesystem
+storage or an S3-compatible MinIO server.
 
 The experiment encodes a Subject ID and media ID in a globally unique MediaWiki file title. For example,
 `Nwp-persons-s123-m456-photo.png` is mapped to `persons/s123/m456/photo.png`; the title convention and
@@ -45,6 +45,44 @@ and creates its SQLite wiki and media inside the container. It mounts the protot
 vendor dependencies read-only; it does not mount the running wiki's configuration or media. Anonymous
 uploads are enabled **only in this disposable wiki**. Its minimal media server is for the test and
 does not provide authorization or production privacy guarantees.
+
+## Run the metadata privacy experiment
+
+```sh
+sh prototypes/media-storage/run-metadata-privacy-experiment.sh
+```
+
+This starts a network-isolated, disposable SQLite wiki using the development image and its installed
+MediaWiki vendor dependencies. It does not mount the running wiki's configuration or data. It simulates a
+page-level read restriction and checks that an authorized reader can read and export the page while an
+unauthorized reader cannot. The experiment also demonstrates that the same restriction does not hide the
+page title from `list=allpages` or from the search API when a search index returns the page. Search results
+are supplied by a mock search engine because full-text search is unavailable in the test SQLite schema.
+
+The same runner tests a whole-wiki read restriction: anonymous and ordinary registered users cannot read,
+export, list or search the metadata through the Action API, while an administrator can. Search results in
+both tests use the mock search engine.
+
+## Run the separate metadata wiki experiment
+
+```sh
+sh prototypes/media-storage/run-private-metadata-http-experiment.sh
+```
+
+This creates three disposable SQLite wikis in a network-isolated container, with separate databases and
+loopback HTTP servers. A public page holds an opaque reference; a second wiki holds sample metadata and
+denies anonymous and ordinary users wiki-wide read access. Using real HTTP sessions, the experiment checks
+anonymous Action API reads, exports, listing and search, plus raw and Special-page access, and confirms an
+administrator can export and import the current metadata revision into the third private wiki. A second
+source revision shows that this Action API export omits earlier revisions. A Subject-only export omits the
+metadata. The experiment tests representative surfaces, not every extension or MediaWiki interface. The
+servers run in the same container; process or network isolation between them is not tested.
+
+**These are experiments, not a privacy solution.** They do not implement a NeoWiki media Value, verify a
+caller's Subject or file permissions, resolve a reference for an end user, serve private media, transfer
+Subject revisions and file bytes or secure service credentials. Full-history transfer and conflict handling
+are not tested. The separate wiki is a prototype, not an accepted production dependency. Page-level permission
+hooks alone do not meet the protection requirements.
 
 ## Run the S3-compatible experiment
 
