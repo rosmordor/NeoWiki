@@ -23,7 +23,7 @@ Concepts:
 * [Qualifiers and References](qualifiers-and-references.md) — how NeoWiki models qualifiers, references,
   and rank (for people coming from Wikibase)
 * [Architecture](architecture.md) — how the parts fit together, followed by the numbered list of Architecture
-  Decision Records
+  Decision Records, including [ADR 43: Protected Media References](adr/043-protected-media-references.md) (Draft)
 * [Planning docs](https://github.com/ProfessionalWiki/NeoWiki/tree/master/docs/planning) — work-in-progress
   exploration (not published to the website)
 

@@ -2,7 +2,7 @@
 
 Date: March 2023
 
-Status: Accepted
+Status: Accepted. A proposed amendment is in [ADR 43](043-protected-media-references.md).
 
 ## Context
 

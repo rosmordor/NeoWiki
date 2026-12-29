@@ -90,3 +90,4 @@ Every architectural decision on record, in the order it was made.
 * [ADR 40: Date Property Types](adr/040-date-property-types.md)
 * [ADR 41: Model Bundles](adr/041-model-bundles.md)
 * [ADR 42: Text Pattern Constraint](adr/042-text-pattern-constraint.md)
+* [ADR 43: Protected Media References](adr/043-protected-media-references.md) (Draft)
