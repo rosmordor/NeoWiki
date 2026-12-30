@@ -83,14 +83,17 @@ reference. It then uses a generated, test-only service password to retrieve the 
 version from the private wiki, checks the SHA-256 fingerprint, and streams the bytes. The test allows the
 administrator and denies an anonymous reader, rejects a reference absent from the requested historical
 revision, verifies the caller can read the matching `File:` page in the Subject wiki, and checks that responses
-do not enter shared caches.
+do not enter shared caches. It also uploads a replacement file version, revision-deletes the pinned archived
+version, verifies MediaWiki omits its URL even for the test account with `deletedtext`, and confirms a normal
+Subject reader receives the gateway's generic unavailable response.
 
 **These are experiments, not a privacy solution.** They do not implement a NeoWiki media Value or resolve
 the reference against real Subject JSON. MediaWiki's image authorization on the private wiki enforces its
-whole-wiki read right. The gateway checks source Subject and File-page reads, but not per-version
-revision-deletion restrictions. It does not cover user identity synchronization, least-privilege service
-credentials, transport security between deployed wikis, file-byte backup/transfer, conflict handling or
-production deployment. The separate wiki and gateway are
+whole-wiki read right. The revision-deletion test covers only this MediaWiki `oldimage`/`imageinfo` path; it
+does not validate alternate or direct archived-file access, production rights configuration, or the eventual
+service identity's permission boundary. User identity synchronization, least-privilege service credentials,
+transport security between deployed wikis, file-byte backup/transfer, conflict handling and production
+deployment remain unresolved. The separate wiki and gateway are
 prototypes, not accepted production dependencies. Page-level permission hooks alone do not meet the
 protection requirements.
 

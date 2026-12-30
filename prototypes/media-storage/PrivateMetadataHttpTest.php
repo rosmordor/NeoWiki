@@ -80,13 +80,18 @@ function wfPrototypeGetAuthorizedPage( string $url, string $cookie ): array {
 	return [ $status, $headers, $body ];
 }
 
-function wfPrototypeLogin( string $api, string $cookie, string $password ): void {
+function wfPrototypeLogin(
+	string $api,
+	string $cookie,
+	string $password,
+	string $username = 'PrototypeAdmin'
+): void {
 	$tokens = wfPrototypeRequest( $api, [ 'action' => 'query', 'meta' => 'tokens', 'type' => 'login' ], $cookie );
 	$token = $tokens['query']['tokens']['logintoken'] ?? null;
 	wfPrototypeRequire( is_string( $token ), 'Login token unavailable.' );
 	$result = wfPrototypeRequest( $api, [
 		'action' => 'login',
-		'lgname' => 'PrototypeAdmin',
+		'lgname' => $username,
 		'lgpassword' => $password,
 		'lgtoken' => $token,
 	], $cookie, true );
@@ -139,7 +144,13 @@ function wfPrototypeImport( string $api, string $cookie, string $xml ): void {
 	wfPrototypeRequire( isset( $result['import'][0] ), 'Metadata import failed: ' . json_encode( $result ) );
 }
 
-function wfPrototypeUpload( string $api, string $cookie, string $path, string $filename ): array {
+function wfPrototypeUpload(
+	string $api,
+	string $cookie,
+	string $path,
+	string $filename,
+	bool $ignoreWarnings = false
+): array {
 	$tokens = wfPrototypeRequest( $api, [ 'action' => 'query', 'meta' => 'tokens' ], $cookie );
 	$token = $tokens['query']['tokens']['csrftoken'] ?? null;
 	wfPrototypeRequire( is_string( $token ), 'Upload token unavailable.' );
@@ -156,6 +167,7 @@ function wfPrototypeUpload( string $api, string $cookie, string $path, string $f
 			'filename' => $filename,
 			'token' => $token,
 			'file' => new CURLFile( $path, 'image/png', $filename ),
+			'ignorewarnings' => $ignoreWarnings,
 		],
 	] );
 	$body = curl_exec( $curl );
@@ -166,6 +178,30 @@ function wfPrototypeUpload( string $api, string $cookie, string $path, string $f
 	wfPrototypeRequire( ( $result['upload']['result'] ?? null ) === 'Success',
 		'Private file upload failed: ' . json_encode( $result ) );
 	return $result['upload']['imageinfo'] ?? [];
+}
+
+function wfPrototypeRevisionDelete(
+	string $api,
+	string $cookie,
+	string $title,
+	string $timestamp
+): void {
+	$tokens = wfPrototypeRequest( $api, [ 'action' => 'query', 'meta' => 'tokens' ], $cookie );
+	$token = $tokens['query']['tokens']['csrftoken'] ?? null;
+	wfPrototypeRequire( is_string( $token ), 'Revision-delete token unavailable.' );
+	$result = wfPrototypeRequest( $api, [
+		'action' => 'revisiondelete',
+		'type' => 'oldimage',
+		'target' => $title,
+		'ids' => $timestamp,
+		'hide' => 'content',
+		'suppress' => 'no',
+		'token' => $token,
+	], $cookie, true );
+	wfPrototypeRequire(
+		( $result['revisiondelete']['items'][0]['status'] ?? null ) === 'Success',
+		'Could not hide the archived file version: ' . json_encode( $result )
+	);
 }
 
 function wfPrototypeRevisionContent( array $response ): string {
@@ -186,6 +222,7 @@ $subjectApi = 'http://127.0.0.1:8081/w/api.php';
 $metadataApi = 'http://127.0.0.1:8082/w/api.php';
 $restoreApi = 'http://127.0.0.1:8083/w/api.php';
 $subjectCookie = '/tmp/neowiki-media-prototype-subject-cookie';
+$subjectReaderCookie = '/tmp/neowiki-media-prototype-subject-reader-cookie';
 $metadataCookie = '/tmp/neowiki-media-prototype-metadata-cookie';
 $restoreCookie = '/tmp/neowiki-media-prototype-restore-cookie';
 $anonymousCookie = '/tmp/neowiki-media-prototype-anonymous-cookie';
@@ -194,7 +231,17 @@ $subject = json_encode( [ 'propertyType' => 'media', 'value' => [ [ 'referenceId
 	JSON_THROW_ON_ERROR );
 $initialSubject = json_encode( [ 'propertyType' => 'media', 'value' => [] ], JSON_THROW_ON_ERROR );
 wfPrototypeLogin( $subjectApi, $subjectCookie, $password );
+wfPrototypeLogin( $subjectApi, $subjectReaderCookie, $password, 'PrototypeReader' );
 wfPrototypeLogin( $metadataApi, $metadataCookie, $password );
+$metadataUserInfo = wfPrototypeRequest(
+	$metadataApi,
+	[ 'action' => 'query', 'meta' => 'userinfo', 'uiprop' => 'rights' ],
+	$metadataCookie
+);
+wfPrototypeRequire(
+	in_array( 'deletedtext', $metadataUserInfo['query']['userinfo']['rights'] ?? [], true ),
+	'Metadata test administrator lacks deletedtext.'
+);
 $fileBytes = file_get_contents( '/var/www/html/w/tests/phpunit/data/media/rgb-png.png' );
 wfPrototypeRequire( is_string( $fileBytes ), 'Private image fixture unavailable.' );
 $upload = wfPrototypeUpload( $metadataApi, $metadataCookie,
@@ -240,6 +287,68 @@ wfPrototypeRequire( $gatewayStatus === 200 && $gatewayBytes === $fileBytes &&
 		"HTTP $gatewayStatus." );
 wfPrototypeRequire( ( $gatewayHeaders['cache-control'] ?? '' ) === 'private, no-store' &&
 	( $gatewayHeaders['vary'] ?? '' ) === 'Cookie', 'Gateway media cache headers are unsafe.' );
+$secondUpload = wfPrototypeUpload(
+	$metadataApi,
+	$metadataCookie,
+	'/var/www/html/w/tests/phpunit/data/media/rgb-na-png.png',
+	'Private-photo.png',
+	true
+);
+wfPrototypeRequire( is_string( $secondUpload['timestamp'] ?? null ), 'Replacement file version unavailable.' );
+$beforeRevisionDelete = wfPrototypeGetAuthorizedPage( $gatewayUrl, $subjectReaderCookie );
+wfPrototypeRequire(
+	$beforeRevisionDelete[0] === 200 && $beforeRevisionDelete[2] === $fileBytes,
+	'Gateway could not retrieve a pinned archived version before it was hidden.'
+);
+$fileHistory = wfPrototypeRequest( $metadataApi, [
+	'action' => 'query',
+	'prop' => 'imageinfo',
+	'iiprop' => 'timestamp|archivename',
+	'iilimit' => 'max',
+	'titles' => 'File:Private-photo.png',
+], $metadataCookie );
+$historyPages = $fileHistory['query']['pages'] ?? [];
+$historyPage = reset( $historyPages );
+$archiveName = null;
+foreach ( $historyPage['imageinfo'] ?? [] as $historyItem ) {
+	if ( ( $historyItem['timestamp'] ?? null ) === $upload['timestamp'] ) {
+		$archiveName = $historyItem['archivename'] ?? null;
+		break;
+	}
+}
+wfPrototypeRequire( is_string( $archiveName ), 'Archived file version identifier unavailable.' );
+$archiveTimestamp = explode( '!', $archiveName, 2 )[0];
+wfPrototypeRevisionDelete( $metadataApi, $metadataCookie, 'File:Private-photo.png', $archiveTimestamp );
+$deletedImageInfo = wfPrototypeRequest( $metadataApi, [
+	'action' => 'query',
+	'prop' => 'imageinfo',
+	'iiprop' => 'timestamp|url',
+	'iilimit' => 'max',
+	'titles' => 'File:Private-photo.png',
+], $metadataCookie );
+$deletedImageItems = reset( $deletedImageInfo['query']['pages'] )['imageinfo'] ?? [];
+$hiddenVersion = null;
+foreach ( $deletedImageItems as $imageInfoItem ) {
+	if ( ( $imageInfoItem['timestamp'] ?? null ) === $upload['timestamp'] ) {
+		$hiddenVersion = $imageInfoItem;
+		break;
+	}
+}
+wfPrototypeRequire(
+	is_array( $hiddenVersion ) &&
+	isset( $hiddenVersion['filehidden'] ),
+	'The fixture did not hide the archived version from MediaWiki imageinfo.'
+);
+wfPrototypeRequire(
+	!isset( $hiddenVersion['url'] ),
+	'MediaWiki imageinfo exposed a URL for the revision-deleted file version.'
+);
+[ $deletedGatewayStatus, , $deletedGatewayBody ] =
+	wfPrototypeGetAuthorizedPage( $gatewayUrl, $subjectReaderCookie );
+wfPrototypeRequire(
+	$deletedGatewayStatus === 404 && $deletedGatewayBody === 'Media unavailable',
+	'Gateway exposed a file version hidden by revision deletion.'
+);
 [ $publicSubjectStatus, , $publicSubjectBody ] = wfPrototypeGetAuthorizedPage(
 	'http://127.0.0.1:8081/w/api.php?' . http_build_query( $revisions + [ 'titles' => 'Prototype subject' ] ),
 	$anonymousCookie
@@ -304,7 +413,7 @@ wfPrototypeRequire( $anonMediaStatus === 403 && !str_contains( $anonMediaBody, '
 wfPrototypeRequire( $adminMediaStatus === 200 && str_starts_with( $mediaHeaders['content-type'] ?? '', 'image/png' ),
 	'Authorized user could not read private media: ' . $adminMediaStatus . ' ' . json_encode( $mediaHeaders ) );
 wfPrototypeRequire(
-	$adminMediaBytes === file_get_contents( '/var/www/html/w/tests/phpunit/data/media/rgb-png.png' ),
+	$adminMediaBytes === file_get_contents( '/var/www/html/w/tests/phpunit/data/media/rgb-na-png.png' ),
 	'Authorized media response did not contain the uploaded bytes.'
 );
 wfPrototypeRequire( ( $mediaHeaders['cache-control'] ?? '' ) === 'private' &&

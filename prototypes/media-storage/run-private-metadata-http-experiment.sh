@@ -32,6 +32,8 @@ docker run --rm --network none \
 				--server "http://127.0.0.1:$port" --scriptpath /w \
 				--pass "$NEOWIKI_PROTOTYPE_PASSWORD" "Prototype $wiki" PrototypeAdmin >/dev/null
 		done
+		MW_CONFIG_FILE="$subject/LocalSettings.php" php maintenance/run.php createAndPromote \
+			PrototypeReader "$NEOWIKI_PROTOTYPE_PASSWORD" >/dev/null
 		printf "\nrequire \"/prototype/PrivateMetadataSettings.php\";\n" >> "$metadata/LocalSettings.php"
 		printf "\nrequire \"/prototype/PrivateMetadataSettings.php\";\n" >> "$restore/LocalSettings.php"
 		printf "\nrequire \"/prototype/SubjectAccessSettings.php\";\n" >> "$subject/LocalSettings.php"

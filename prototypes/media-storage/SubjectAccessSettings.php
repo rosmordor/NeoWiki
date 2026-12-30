@@ -10,13 +10,16 @@ if (
 }
 
 $wgHooks['getUserPermissionsErrors'][] = static function ( $title, $user, $action, &$result ) {
+	$canReadFilePage = $title->getPrefixedText() === 'File:Private-photo.png' &&
+		$user->getName() === 'PrototypeReader';
 	if (
 		in_array( $title->getPrefixedText(), [
 			'Prototype restricted subject',
 			'File:Private-photo.png',
 		], true ) &&
 		$action === 'read' &&
-		!$user->isAllowed( 'editinterface' )
+		!$user->isAllowed( 'editinterface' ) &&
+		!$canReadFilePage
 	) {
 		$result = false;
 		return false;
