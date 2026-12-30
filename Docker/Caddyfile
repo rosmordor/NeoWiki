@@ -1,4 +1,11 @@
 {$MW_SERVER} {
 	encode zstd gzip
+	@managedMediaNative path_regexp managed_media_native "(?i)^/w/(?:img_auth\.php|images/).*Nwmf-[a-f0-9]{32}\.[A-Za-z0-9]{1,10}"
+	respond @managedMediaNative "Media unavailable" 404
+	@managedMediaAuth {
+		path /w/img_auth.php* /w/thumb.php
+		expression `{http.request.uri.query}.matches("(?i).*(?:N|%4e)(?:w|%77)(?:m|%6d)(?:f|%66)(?:-|%2d).*")`
+	}
+	respond @managedMediaAuth "Media unavailable" 404
 	reverse_proxy mediawiki:80
 }

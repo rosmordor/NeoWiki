@@ -142,6 +142,7 @@ use ProfessionalWiki\NeoWiki\Infrastructure\Rdf\RdfXmlSerializer;
 use ProfessionalWiki\NeoWiki\EntryPoints\REST\ExportPageRdfApi;
 use ProfessionalWiki\NeoWiki\EntryPoints\REST\ExportSchemasRdfsApi;
 use ProfessionalWiki\NeoWiki\EntryPoints\REST\ExportSubjectRdfApi;
+use ProfessionalWiki\NeoWiki\EntryPoints\REST\GetManagedMediaApi;
 use ProfessionalWiki\NeoWiki\EntryPoints\REST\ResolveSubjectIriApi;
 use ProfessionalWiki\NeoWiki\GraphDatabasePlugins\Neo4j\Persistence\Neo4jWriteQueryEngine;
 use ProfessionalWiki\NeoWiki\Domain\PropertyType\PropertyTypeLookup;
@@ -1110,6 +1111,10 @@ class NeoWikiExtension {
 
 	public static function newExportPageRdfApi(): ExportPageRdfApi {
 		return new ExportPageRdfApi();
+	}
+
+	public static function newGetManagedMediaApi(): GetManagedMediaApi {
+		return new GetManagedMediaApi();
 	}
 
 	public static function newExportSubjectRdfApi(): ExportSubjectRdfApi {

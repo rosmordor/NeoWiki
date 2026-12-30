@@ -1,7 +1,7 @@
 # Media gallery design and implementation plan
 
-Status: Step 2 data and lifecycle decisions confirmed on 2026-12-29. Their architectural amendment is a draft pending
-validation. Storage integration, security and transfer remain to be implemented and validated.
+Status: Step 2 data and lifecycle decisions confirmed on 2026-12-29. Their architectural amendment remains a draft.
+Step 3 is implemented and locally exercised, including a coordinated restore. Production deployment validation remains.
 
 ## Goal
 
@@ -117,16 +117,16 @@ MediaWiki's standard upload handling does not preserve slashes as file-title hie
 does not provide Subject-prefixed keys. The local and MinIO prototypes exercised originals, thumbnails, archived
 versions, deletion and restoration, but not transcodes, security or Amazon S3. The storage prototype now maps opaque
 File titles through a derived index to Subject paths. A maintenance command reads and validates the protected
-managed-file records before atomically rebuilding and checking the local index. This remains an isolated prototype;
-production service identity and transport are unvalidated. The separate-wiki HTTP
-experiment found that public-wiki `img_auth.php` can serve a file without checking the caller's permission on its
-`File:` page. The current prototype keeps bytes on the Subject wiki, streams them through a custom endpoint that checks
-the caller's `Authority` on the `File:` page and selected version, and blocks native `img_auth.php` URLs in its test
-router. The gateway checks the Subject revision and `File:` page, confirms that revision contains the opaque reference,
-fetches the pinned version from the Subject endpoint using the caller's session, and verifies its fingerprint. The
-experiment denies anonymous and unauthorized logged-in readers, and hides a revision-deleted pinned version. This
-validates a read-only metadata service account only in the isolated MediaWiki configuration. Production routing,
-storage, service identity, backup and transport remain unvalidated.
+managed-file records before atomically rebuilding and checking the local index. The production media route checks the
+requested Subject revision and File page, confirms that the revision contains the opaque reference, resolves only the
+selected version, applies file-version deletion permissions and verifies its fingerprint before streaming bytes.
+Integration tests cover authorized and denied reads, historical versions, missing versions, fingerprint mismatch and
+restoration of the local media directory. Local Caddy checks cover originals, archived originals, `img_auth.php`,
+`thumb.php`, percent-encoded File titles and ordinary file requests. A local private-wiki test exercised BotPassword
+login, record lookup and index rebuilding; it did not validate shared authentication or production HTTPS transport.
+An isolated coordinated restore of both wiki databases and the media volume recovered current and archived file bytes
+for different Subject revisions and checked denied and inconsistent reads. It did not independently test restoration
+of multiple revisions of the metadata pages.
 
 ### File titles and renaming
 
@@ -140,6 +140,8 @@ and any File-page marker must not expose that Subject's ID. Use a protected, dur
 to its storage location, and a server-managed, non-sensitive marker to distinguish it from an ordinary file even after
 all Subject references are removed. Protect the marker from ordinary edits and revision operations. A marked file with
 missing or inconsistent metadata must fail closed, including for rename, and report a repairable error.
+The implementation reserves the opaque `Nwmf-` File-title prefix as this marker and rejects moves both from and to
+that prefix, independently of the derived index. File-page edits and revision operations do not alter the title.
 
 To correct a file associated with the wrong Subject, an administrator creates a new file for the correct Subject and
 updates the intended current references. Keep the original file, its metadata and its history so shared and historical
@@ -173,13 +175,14 @@ transfer, video processing and retained versions.
    migration, association identification and administrator recovery procedure, historical revision behavior,
    shared-file ownership and cleanup after partial uploads. Obtain human confirmation for any change to stored data
    formats or departure from an ADR.
-3. **Implement storage and security.** The isolated gateway prototype reads the protected reference and managed-file
-   records, checks live Subject-revision and `File:` page reads, verifies the selected version fingerprint, fails
-   closed for missing mappings, and denies a test pinned version after MediaWiki revision-deletes its content. A
-   maintenance command rebuilds the local opaque-title index from the authoritative protected managed-file records.
-   Validate the production authorization contract, service identity, transport, storage mapping and backup/import
-   requirements, including alternate archived-file access. Then add configuration and the proven adapter or repository
-   integration. Enforce authorization and validate uploads and paths. Document deployment, backup and recovery.
+3. **Implement storage and security (implemented; production validation pending).** The local storage root, FileRepo
+   integration, metadata reader, permission-checked
+   media route and derived-index rebuild are implemented. Integration tests cover current and archived versions,
+   revision-deleted versions, unauthorized Subject and File page reads, missing mappings, fingerprint mismatches and
+   local storage restore. Caddy rules deny native file routes and the development stack no longer mounts this volume
+   under the web root; local live checks cover managed paths and ordinary files. A local private metadata wiki verified
+   BotPassword login, record lookup and index rebuilding. An isolated coordinated restore exercised the Subject
+   database, private metadata database and media volume.
 4. **Add the data model.** Add the multi-valued property and a safe update procedure for existing Person Schemas.
    Keep the implementation reusable for other Schemas.
 5. **Build the gallery.** Implement the preview grid, upload flow, accessible viewer, navigation, downloads and error

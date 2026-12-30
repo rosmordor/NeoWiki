@@ -231,6 +231,35 @@ if ( getenv( 'MW_PASSWORD_SENDER' ) !== false ) {
 
 wfLoadExtension( 'NeoWiki' );
 
+$managedMediaRoot = getenv( 'NEOWIKI_MEDIA_STORAGE_PATH' ) ?: '/var/lib/neowiki-managed-media';
+$managedMediaRoot = \ProfessionalWiki\NeoWiki\Media\LocalMediaStorageRoot::resolve(
+	$managedMediaRoot,
+	dirname( $IP )
+);
+$wgUploadDirectory = $managedMediaRoot;
+$wgUploadPath = "$wgScriptPath/img_auth.php";
+$wgLocalFileRepo = [
+	'class' => \ProfessionalWiki\NeoWiki\Media\ManagedMediaLocalRepo::class,
+	'name' => 'local',
+	'backend' => 'neowiki-managed-media-backend',
+	'directory' => $managedMediaRoot,
+	'url' => $wgUploadPath,
+	'hashLevels' => 2,
+	'isPrivate' => true,
+];
+$wgFileBackends[] = [
+	'name' => 'neowiki-managed-media-backend',
+	'class' => \ProfessionalWiki\NeoWiki\Media\ManagedMediaFileBackend::class,
+	'lockManager' => 'fsLockManager',
+	'containerPaths' => [
+		'local-public' => $managedMediaRoot,
+		'local-thumb' => "$managedMediaRoot/thumb",
+		'local-deleted' => "$managedMediaRoot/deleted",
+		'local-temp' => "$managedMediaRoot/temp",
+		'local-transcoded' => "$managedMediaRoot/transcoded",
+	],
+];
+
 if ( $mwIsDev || filter_var( getenv( 'NEOWIKI_MODEL_BUNDLES' ), FILTER_VALIDATE_BOOLEAN ) ) {
 	wfLoadExtension( 'NeoWikiModelBundles', "$IP/extensions/NeoWiki/extension-model-bundles.json" );
 }

@@ -38,7 +38,8 @@
 
 	"AutoloadClasses": {
 		"ProfessionalWiki\\NeoWiki\\Maintenance\\RebuildSubjectPageIndex": "maintenance/RebuildSubjectPageIndex.php",
-		"ProfessionalWiki\\NeoWiki\\Maintenance\\RebuildPublishedSubjectIndex": "maintenance/RebuildPublishedSubjectIndex.php"
+		"ProfessionalWiki\\NeoWiki\\Maintenance\\RebuildPublishedSubjectIndex": "maintenance/RebuildPublishedSubjectIndex.php",
+		"ProfessionalWiki\\NeoWiki\\Maintenance\\RebuildManagedMediaIndex": "maintenance/RebuildManagedMediaIndex.php"
 	},
 
 	"TestAutoloadNamespaces": {
@@ -98,7 +99,8 @@
 		"ChangesListSpecialPageStructuredFilters": "ProfessionalWiki\\NeoWiki\\EntryPoints\\NeoWikiHooks::onChangesListSpecialPageStructuredFilters",
 		"MultiContentSave": "ProfessionalWiki\\NeoWiki\\EntryPoints\\ControlledSubjectHooks::onMultiContentSave",
 		"PageDelete": "ProfessionalWiki\\NeoWiki\\EntryPoints\\ControlledSubjectHooks::onPageDelete",
-		"PageUndelete": "ProfessionalWiki\\NeoWiki\\EntryPoints\\ControlledSubjectHooks::onPageUndelete"
+		"PageUndelete": "ProfessionalWiki\\NeoWiki\\EntryPoints\\ControlledSubjectHooks::onPageUndelete",
+		"MovePageIsValidMove": "ProfessionalWiki\\NeoWiki\\Media\\ManagedMediaMoveGuard::onMovePageIsValidMove"
 	},
 
 	"JobClasses": {
@@ -364,6 +366,11 @@
 			"path": "/neowiki/v0/page/{pageId}/rdf",
 			"method": [ "GET" ],
 			"factory": "ProfessionalWiki\\NeoWiki\\NeoWikiExtension::newExportPageRdfApi"
+		},
+		{
+			"path": "/neowiki/v0/page/{pageId}/revision/{revisionId}/media/{referenceId}",
+			"method": [ "GET" ],
+			"factory": "ProfessionalWiki\\NeoWiki\\NeoWikiExtension::newGetManagedMediaApi"
 		},
 		{
 			"path": "/neowiki/v0/page/{pageId}/mainSubject",

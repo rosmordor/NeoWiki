@@ -10,7 +10,6 @@ services:
     environment:
       - MW_MODE=dev
     volumes:
-      - mediawiki-images-data:/var/www/html/w/images
       # NeoWiki source bind-mount (the worktree).
       - ../:/var/www/html/w/extensions/NeoWiki:z
       # Optional read-only overlay of additional MediaWiki extensions for IDE indexing

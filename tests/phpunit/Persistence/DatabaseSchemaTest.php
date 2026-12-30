@@ -106,6 +106,9 @@ class DatabaseSchemaTest extends MediaWikiIntegrationTestCase {
 		yield 'relation, mysql' => [ 'neowiki_relation', 'mysql' ];
 		yield 'relation, sqlite' => [ 'neowiki_relation', 'sqlite' ];
 		yield 'relation, postgres' => [ 'neowiki_relation', 'postgres' ];
+		yield 'managed media, mysql' => [ 'neowiki_managed_media', 'mysql' ];
+		yield 'managed media, sqlite' => [ 'neowiki_managed_media', 'sqlite' ];
+		yield 'managed media, postgres' => [ 'neowiki_managed_media', 'postgres' ];
 	}
 
 	public static function databaseTypeProvider(): iterable {

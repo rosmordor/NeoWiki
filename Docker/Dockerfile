@@ -37,6 +37,8 @@ RUN install-php-extensions \
 	opcache \
 	zip
 
+RUN mkdir -p /var/lib/neowiki-managed-media && chown www-data:www-data /var/lib/neowiki-managed-media
+
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 
 

@@ -179,3 +179,22 @@ Once the store is back, [rebuild the graph](#rebuilding-the-graph): it repairs b
 
 Back up the MediaWiki database as usual; it holds the canonical data. Neo4j and any SPARQL store need no backup — they
 are regenerable copies you can [rebuild](#rebuilding-the-graph) from the revision slots.
+
+For managed media, back up and restore these together at one consistent point:
+
+- The Subject wiki database, including File page and file-history records.
+- The private metadata wiki database, including full revision history for reference and managed-file records.
+- The `mediawiki-images-data` volume, including current and archived file bytes.
+
+Quiesce writes to both wikis while capturing the database and volume backups. Restoring only the Subject wiki database
+or only the current metadata page contents cannot recover historical references. After restoring all three, rebuild the
+derived local index from the restored private metadata wiki:
+
+```sh
+php maintenance/run.php NeoWiki:RebuildManagedMediaIndex
+```
+
+Then verify that a known current and historical reference serves the expected version and that an inaccessible or
+missing version still returns `404`. The rebuild command needs the private metadata API URL and read-only BotPassword
+environment variables. NeoWiki does not provide a coordinated backup or restore script; validate the snapshot and
+restore procedure with the deployment's database and volume backup tools.

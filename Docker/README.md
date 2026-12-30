@@ -35,6 +35,26 @@ tools-mode stacks simultaneously.
 The MariaDB, (default) Neo4j, QLever and Oxigraph ports are not exposed to the host. Reach
 them from inside the stack via `make bash` or `docker compose exec`.
 
+## Local media storage
+
+The `mediawiki-images-data` volume is mounted outside MediaWiki's web root at
+`NEOWIKI_MEDIA_STORAGE_PATH` (default `/var/lib/neowiki-managed-media`). The existing volume layout is retained when
+the mount point changes. Keep this volume with the wiki database when upgrading or restoring; the files and database
+must be backed up together.
+
+MediaWiki serves files through `img_auth.php`. Caddy rejects native URLs for reserved `Nwmf-<opaque-id>` managed files,
+including thumbnail and archived-file paths; do not expose the MediaWiki HTTP port directly to untrusted clients.
+Ordinary wiki files retain MediaWiki's hashed storage layout. Managed-file paths are resolved through the rebuildable
+NeoWiki index and protected metadata records.
+
+To use a different container path, set `NEOWIKI_MEDIA_STORAGE_PATH` to an absolute path outside `/var/www/html` and
+mount or provision a writable directory there for the `mediawiki` service. The settings fail startup when the path is
+missing, unwritable, or inside the web root. Set `NEOWIKI_METADATA_API_URL`,
+`NEOWIKI_METADATA_SERVICE_USERNAME`, and `NEOWIKI_METADATA_SERVICE_PASSWORD` for the private metadata wiki's read-only
+BotPassword; supply the password through the deployment's secret manager. The media route checks page and version
+permissions and verifies the selected bytes, but production proxy behavior and coordinated restore still need
+deployment validation. See [backups](../docs/operations/maintenance.md#backups).
+
 ## Backing service addresses
 
 Where the wiki reaches MariaDB and Neo4j, defaulting to this stack's own `db` and `neo` services.

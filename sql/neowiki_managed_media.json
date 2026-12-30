@@ -1,0 +1,92 @@
+[
+	{
+		"name": "neowiki_managed_media",
+		"comment": "Rebuildable local lookup from protected managed-file records",
+		"columns": [
+			{
+				"name": "nwmf_managed_id",
+				"comment": "Opaque managed-file ID from the protected managed-file record",
+				"type": "binary",
+				"options": {
+					"notnull": true,
+					"length": 32
+				}
+			},
+			{
+				"name": "nwmf_file_title",
+				"comment": "Opaque MediaWiki File title from the protected managed-file record",
+				"type": "binary",
+				"options": {
+					"notnull": true,
+					"length": 255
+				}
+			},
+			{
+				"name": "nwmf_schema",
+				"comment": "Safe storage namespace from the protected managed-file record",
+				"type": "binary",
+				"options": {
+					"notnull": true,
+					"length": 64
+				}
+			},
+			{
+				"name": "nwmf_subject_id",
+				"comment": "Original Subject ID from the protected managed-file record",
+				"type": "binary",
+				"options": {
+					"notnull": true,
+					"length": 15
+				}
+			},
+			{
+				"name": "nwmf_media_id",
+				"comment": "Media ID from the protected managed-file record",
+				"type": "binary",
+				"options": {
+					"notnull": true,
+					"length": 64
+				}
+			},
+			{
+				"name": "nwmf_file_name",
+				"comment": "Original filename from the protected managed-file record",
+				"type": "binary",
+				"options": {
+					"notnull": true,
+					"length": 255
+				}
+			},
+			{
+				"name": "nwmf_storage_path_hash",
+				"comment": "SHA-256 of the validated relative storage path, for path uniqueness",
+				"type": "binary",
+				"options": {
+					"notnull": true,
+					"length": 32
+				}
+			}
+		],
+		"indexes": [
+			{
+				"name": "nwmf_file_title",
+				"comment": "Find a managed file by opaque MediaWiki File title",
+				"columns": [
+					"nwmf_file_title"
+				],
+				"unique": true
+			},
+			{
+				"name": "nwmf_storage_path_hash",
+				"comment": "Keep storage paths unique without indexing long path components",
+				"columns": [
+					"nwmf_storage_path_hash"
+				],
+				"unique": true
+			}
+		],
+		"pk": [
+			"nwmf_managed_id"
+		]
+	}
+]

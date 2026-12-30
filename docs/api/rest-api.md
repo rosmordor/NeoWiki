@@ -5,8 +5,9 @@ order: 1
 
 # REST API
 
-NeoWiki's REST API lives under `/rest.php/neowiki/v0/*`. Requests and responses are JSON; the RDF export endpoints
-return TriG, Turtle or RDF/XML instead. For pages, revisions, users, and recent changes, use the
+NeoWiki's REST API lives under `/rest.php/neowiki/v0/*`. Requests and responses are JSON except for the managed-media
+route, which streams file bytes, and the RDF export endpoints, which return TriG, Turtle or RDF/XML. For pages,
+revisions, users, and recent changes, use the
 [MediaWiki API](mediawiki-api.md).
 
 **Pre-1.0.** Endpoints and payloads may change without notice; do not build third-party integrations on
@@ -66,6 +67,7 @@ Subjects and arrange them.
 | `GET /neowiki/v0/page/{pageId}/mainSubject` | Fetch the page's main Subject. Returns `{pageId, subject}`, the Subject carrying its [page fields](subject-format.md#reading-subjects); `subject` is `null` when the page has none. |
 | `GET /neowiki/v0/page/{pageId}/editNotices` | List the notices to show before editing the page's Subjects, in display order. Optional `schema` adds notices scoped to that Schema. Returns `{notices: [{key, html}]}`. See [Edit notices](../authoring/edit-notices.md). |
 | `GET /neowiki/v0/page/{pageId}/rdf` | Export the page's Subjects and metadata as RDF. For `format` and `projection`, see [RDF export](rdf-export.md#endpoint). |
+| `GET /neowiki/v0/page/{pageId}/revision/{revisionId}/media/{referenceId}` | Stream a media reference present in that readable page revision, if you may also read its File page and selected version. Inaccessible, missing or mismatched media returns `404`; an unavailable metadata service returns `503`. |
 | `POST /neowiki/v0/page/{pageId}/mainSubject` | Create the page's main Subject. See [Creating Subjects](subject-format.md#creating-subjects). |
 | `PUT /neowiki/v0/page/{pageId}/mainSubject` | Promote one of the page's other Subjects to main, or clear it. |
 | `POST /neowiki/v0/page/{pageId}/subjects` | Create one of the page's other Subjects. See [Creating Subjects](subject-format.md#creating-subjects). |
@@ -138,7 +140,9 @@ per-page `read` permission; page protection and `$wgNamespaceProtection` do not 
 `read` action ignores both. When you may not read a page they respond as if the data were absent — a `null` value, an
 empty list, or a `404` — never a `403`. `GET /subject-labels`, `GET /subjects`, `GET /recently-edited-subjects`, and
 `GET /subject/{subjectId}/referencingSubjects` omit rows whose page you cannot read; because that filter runs per
-result, all cap `limit` at 50. A `GET /subjects` request reads at most 1,000 Subjects looking for ones you may read; on
+result, all cap `limit` at 50. The managed-media route also requires `read` permission on the File page and permission
+to view the selected file version, including revision-deletion restrictions. A `GET /subjects` request reads at most
+1,000 Subjects looking for ones you may read; on
 reaching that cap it ends the listing with a `null` `nextCursor`.
 
 `GET /subject-counts` is gated by the `neowiki-query` right instead of per-page `read`: its counts include Subjects on
