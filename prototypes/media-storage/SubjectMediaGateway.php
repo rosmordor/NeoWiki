@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/PrototypeManagedFileRecord.php';
+
 function wfPrototypeGatewayError( int $status ): never {
 	http_response_code( $status );
 	header( 'Cache-Control: no-store' );
@@ -195,11 +197,35 @@ try {
 	$metadata = is_string( $metadataJson ) ? json_decode( $metadataJson, true ) : null;
 	if (
 		!is_array( $metadata ) ||
-		!is_string( $metadata['fileTitle'] ?? null ) ||
+		!is_string( $metadata['managedFileId'] ?? null ) ||
+		!preg_match( '/^[a-f0-9]{32}$/D', $metadata['managedFileId'] ) ||
 		!is_string( $metadata['version'] ?? null ) ||
 		!is_string( $metadata['fingerprint'] ?? null ) ||
 		!preg_match( '/^sha256:[a-f0-9]{64}$/D', $metadata['fingerprint'] )
 	) {
+		wfPrototypeGatewayError( 404 );
+	}
+	$managedFileResponse = wfPrototypeGatewayApi( $metadataApi, [
+		'action' => 'query',
+		'titles' => 'PrototypeManagedFile-' . $metadata['managedFileId'],
+		'prop' => 'revisions',
+		'rvprop' => 'content',
+		'rvslots' => 'main',
+	], $metadataCookie );
+	$managedFilePages = $managedFileResponse['query']['pages'] ?? [];
+	$managedFilePage = reset( $managedFilePages );
+	$managedFileJson = $managedFilePage['revisions'][0]['slots']['main']['*'] ??
+		$managedFilePage['revisions'][0]['slots']['main']['content'] ?? null;
+	$managedFileRecord = is_string( $managedFileJson ) ? json_decode( $managedFileJson, true ) : null;
+	try {
+		if ( !is_array( $managedFileRecord ) ) {
+			wfPrototypeGatewayError( 404 );
+		}
+		$managedFileRecord = PrototypeManagedFileRecord::validate( $managedFileRecord );
+	} catch ( InvalidArgumentException $error ) {
+		wfPrototypeGatewayError( 404 );
+	}
+	if ( $managedFileRecord['managedFileId'] !== $metadata['managedFileId'] ) {
 		wfPrototypeGatewayError( 404 );
 	}
 
@@ -207,7 +233,7 @@ try {
 		$subjectApi,
 		[
 			'action' => 'query',
-			'titles' => $metadata['fileTitle'],
+			'titles' => $managedFileRecord['fileTitle'],
 			'prop' => 'revisions',
 			'rvprop' => 'content',
 			'rvslots' => 'main',
@@ -226,7 +252,7 @@ try {
 	}
 
 	$mediaUrl = $subjectMediaEndpoint . '?' . http_build_query( [
-		'title' => $metadata['fileTitle'],
+		'title' => $managedFileRecord['fileTitle'],
 		'timestamp' => $metadata['version'],
 	] );
 	$mediaResponse = wfPrototypeGatewayMediaResponse(

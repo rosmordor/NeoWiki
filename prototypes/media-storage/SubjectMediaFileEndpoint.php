@@ -49,14 +49,21 @@ if (
 ) {
 	$file = $currentFile;
 } else {
-	try {
+	$db = MediaWiki\MediaWikiServices::getInstance()->getConnectionProvider()->getReplicaDatabase();
+	$archiveName = $db->newSelectQueryBuilder()
+		->select( 'oi_archive_name' )
+		->from( 'oldimage' )
+		->where( [
+			'oi_name' => $title->getDBkey(),
+			'oi_timestamp' => $versionTimestamp,
+		] )
+		->caller( __METHOD__ )
+		->fetchField();
+	if ( is_string( $archiveName ) ) {
 		$file = $repo->newFromArchiveName(
 			$title,
-			$versionTimestamp . '!' . $title->getDBkey()
+			$archiveName
 		);
-	} catch ( RuntimeException $error ) {
-		error_log( 'Prototype Subject media lookup failed: ' . get_class( $error ) );
-		wfPrototypeSubjectMediaError( 404 );
 	}
 }
 

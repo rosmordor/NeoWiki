@@ -27,18 +27,19 @@ contain opaque reference IDs, not file titles, versions or bytes:
 
 The Subject's revision slot is authoritative for which references that revision contains. Generate a globally unique,
 opaque ID for each attachment; do not encode a Subject ID or file details in it. The ID is not a credential and must
-not grant access by itself. A separate protected MediaWiki metadata page records the reference's file title, selected
-upload timestamp and content fingerprint, and the managed file's original Subject ID and media ID. Use an
-algorithm-tagged SHA-256 fingerprint to detect a version mismatch; it is not an authorization mechanism. The metadata
-page is authoritative for that mapping and must retain the records needed by historical revisions.
+not grant access by itself. A protected reference record maps each reference to a managed-file ID, selected upload
+timestamp and content fingerprint. A separate protected managed-file record, keyed by that ID, holds the opaque File
+title and the original Subject ID and storage identity. Use an algorithm-tagged SHA-256 fingerprint to detect a version
+mismatch; it is not an authorization mechanism. Both records are authoritative and must retain the mappings needed by
+historical revisions.
 
 **Approved architectural exception:** the complete media mapping cannot live on the Subject page because readers can
 retrieve that page's raw slot and revision history even when they cannot read the referenced file. It also cannot live
-in a publicly readable File-page slot: file readers might not be allowed to read the original Subject. The protected
-metadata page is a separate source of truth from the Subject's slot. The human-approved exception to
+in a publicly readable File-page slot: file readers might not be allowed to read the original Subject. Protected
+metadata records are separate sources of truth from the Subject's slot. The human-approved exception to
 [ADR 4](../../docs/adr/004-use-dedicated-slot.md) is recorded in
 [draft ADR 43](../../docs/adr/043-protected-media-references.md), pending validation. A lookup index may be derived from
-those pages, but is not a substitute for backing them up or transferring them.
+those records, but is not a substitute for backing them up or transferring them.
 
 The metadata pages must be protected against unauthorized access on every MediaWiki read and enumeration surface,
 including raw revisions, exports and search, while authorized administrators can transfer them. Resolving a reference
@@ -72,8 +73,10 @@ Add the `Media` property only when it is absent. Keep existing definitions and S
 incompatible existing definition rather than replacing or automatically converting it.
 
 Backup and transfer must include Subject page revisions, protected metadata pages, File pages and all referenced file
-versions and bytes. A Subject-only export is insufficient. Preserve reference IDs, file titles, version identifiers
-and fingerprints; do not depend on MediaWiki page IDs, which can change between installations. If a destination has a
+versions and bytes. A Subject-only export is insufficient. The Subject wiki retains file bytes; a local lookup index may
+map opaque File titles to storage paths, but must be rebuildable from the protected managed-file records. Preserve
+reference IDs, file titles, version identifiers and fingerprints; do not depend on MediaWiki page IDs, which can change
+between installations. If a destination has a
 conflicting title, reference ID or version, do not overwrite or silently substitute another file: report the conflict
 and leave the reference unresolved until an administrator resolves it. Missing metadata or file versions are likewise
 unavailable. The export/import mechanism and these guarantees still need implementation and testing.
@@ -112,15 +115,17 @@ the repository. MediaWiki's own files that are not associated with a Subject sti
 
 MediaWiki's standard upload handling does not preserve slashes as file-title hierarchy, and its normal repository layout
 does not provide Subject-prefixed keys. The local and MinIO prototypes exercised originals, thumbnails, archived
-versions, deletion and restoration, but not transcodes, security or Amazon S3. Their title-based mapping must be
-redesigned for the protected metadata model and tested again before production integration. The separate-wiki HTTP
+versions, deletion and restoration, but not transcodes, security or Amazon S3. The storage prototype now maps opaque
+File titles through a derived index to Subject paths and validates protected managed-file records; its index tests seed
+records directly and do not yet rebuild from the authoritative metadata pages. The separate-wiki HTTP
 experiment found that public-wiki `img_auth.php` can serve a file without checking the caller's permission on its
 `File:` page. The current prototype keeps bytes on the Subject wiki, streams them through a custom endpoint that checks
 the caller's `Authority` on the `File:` page and selected version, and blocks native `img_auth.php` URLs in its test
 router. The gateway checks the Subject revision and `File:` page, confirms that revision contains the opaque reference,
 fetches the pinned version from the Subject endpoint using the caller's session, and verifies its fingerprint. The
-experiment denies anonymous streaming and hides a revision-deleted pinned version. This validates only the isolated
-MediaWiki configuration; production routing, storage, service identity, backup and transport remain unvalidated.
+experiment denies anonymous and unauthorized logged-in readers, and hides a revision-deleted pinned version. This
+validates only the isolated MediaWiki configuration; production routing, storage, service identity, backup and
+transport remain unvalidated.
 
 ### File titles and renaming
 
@@ -167,13 +172,14 @@ transfer, video processing and retained versions.
    migration, association identification and administrator recovery procedure, historical revision behavior,
    shared-file ownership and cleanup after partial uploads. Obtain human confirmation for any change to stored data
    formats or departure from an ADR.
-3. **Implement storage and security.** The gateway prototype checks live Subject-revision and `File:` page reads,
-   verifies the selected version fingerprint, fails closed for missing references, and denies a test pinned version
-   after MediaWiki revision-deletes its content. Redesign and retest the title-based storage mapping using protected
-   metadata; validate the production authorization contract, service identity, transport, storage mapping and
-   backup/import requirements, including alternate archived-file access. Then add configuration and the proven adapter
-   or repository integration. Enforce authorization and validate uploads and paths. Document deployment, backup and
-   recovery.
+3. **Implement storage and security.** The isolated gateway prototype reads the protected reference and managed-file
+   records, checks live Subject-revision and `File:` page reads, verifies the selected version fingerprint, fails
+   closed for missing mappings, and denies a test pinned version after MediaWiki revision-deletes its content. The
+   local storage prototype maps opaque File titles through a derived index, but does not yet rebuild it from the
+   authoritative protected records. Validate the production authorization contract, service identity, transport,
+   storage mapping and backup/import requirements, including alternate archived-file access. Then add configuration
+   and the proven adapter or repository integration. Enforce authorization and validate uploads and paths. Document
+   deployment, backup and recovery.
 4. **Add the data model.** Add the multi-valued property and a safe update procedure for existing Person Schemas.
    Keep the implementation reusable for other Schemas.
 5. **Build the gallery.** Implement the preview grid, upload flow, accessible viewer, navigation, downloads and error

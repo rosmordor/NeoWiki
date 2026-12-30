@@ -12,6 +12,7 @@ require_once __DIR__ . '/PrototypeMediaRepo.php';
 
 /**
  * @group Database
+ * @coversNothing
  */
 class PrototypeMediaRepoTest extends ApiTestCase {
 	private string $root;
@@ -65,6 +66,47 @@ class PrototypeMediaRepoTest extends ApiTestCase {
 		$this->assertStatusGood( $status );
 		$this->assertFileExists( $this->root . '/public/persons/s123/m456/photo.png' );
 		$this->assertSame( file_get_contents( $source ), file_get_contents( $this->root . '/public/persons/s123/m456/photo.png' ) );
+	}
+
+	public function testOpaqueFileTitleUsesDerivedManagedFileIndex(): void {
+		$managedFileId = str_repeat( 'a', 32 );
+		$fileTitle = "Nwmf-$managedFileId.png";
+		PrototypeManagedFileIndex::rebuild( [ [
+			'managedFileId' => $managedFileId,
+			'fileTitle' => "File:$fileTitle",
+			'schema' => 'persons',
+			'originalSubject' => 's12345678901234',
+			'mediaId' => 'm456',
+			'fileName' => 'photo.png',
+		] ] );
+
+		$file = $this->upload( $fileTitle, 'rgb-png.png' );
+
+		$this->assertStringNotContainsString( 's12345678901234', $file->getTitle()->getPrefixedText() );
+		$this->assertSame( '/prototype/persons/s12345678901234/m456/photo.png', $file->getUrl() );
+		$this->assertFileExists( $this->root . '/public/persons/s12345678901234/m456/photo.png' );
+	}
+
+	public function testOpaqueFileTitleWithoutIndexRecordFailsClosed(): void {
+		PrototypeManagedFileIndex::rebuild( [] );
+		$file = $this->repo->newFile( Title::makeTitle( NS_FILE, 'Nwmf-' . str_repeat( 'b', 32 ) . '.png' ) );
+
+		$this->expectException( RuntimeException::class );
+		$file->getUrl();
+	}
+
+	public function testManagedFileIndexRejectsPathTraversal(): void {
+		$id = str_repeat( 'c', 32 );
+
+		$this->expectException( InvalidArgumentException::class );
+		PrototypeManagedFileIndex::rebuild( [ [
+			'managedFileId' => $id,
+			'fileTitle' => "File:Nwmf-$id.png",
+			'schema' => 'persons',
+			'originalSubject' => 's12345678901234',
+			'mediaId' => 'm456',
+			'fileName' => '../photo.png',
+		] ] );
 	}
 
 	public function testOriginalUrlMatchesStoredPath(): void {

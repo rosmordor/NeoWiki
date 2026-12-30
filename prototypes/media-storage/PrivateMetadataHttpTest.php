@@ -223,10 +223,15 @@ $metadataApi = 'http://127.0.0.1:8082/w/api.php';
 $restoreApi = 'http://127.0.0.1:8083/w/api.php';
 $subjectCookie = '/tmp/neowiki-media-prototype-subject-cookie';
 $subjectReaderCookie = '/tmp/neowiki-media-prototype-subject-reader-cookie';
+$subjectDeniedReaderCookie = '/tmp/neowiki-media-prototype-subject-denied-reader-cookie';
 $metadataCookie = '/tmp/neowiki-media-prototype-metadata-cookie';
 $restoreCookie = '/tmp/neowiki-media-prototype-restore-cookie';
 $anonymousCookie = '/tmp/neowiki-media-prototype-anonymous-cookie';
 $reference = 'opaqueReference123';
+$managedFileId = str_repeat( 'a', 32 );
+$fileTitle = "Nwmf-$managedFileId.png";
+$prefixedFileTitle = "File:$fileTitle";
+$managedFileMetadataTitle = "PrototypeManagedFile-$managedFileId";
 $subject = json_encode( [ 'propertyType' => 'media', 'value' => [ [ 'referenceId' => $reference ] ] ],
 	JSON_THROW_ON_ERROR );
 $initialSubject = json_encode( [ 'propertyType' => 'media', 'value' => [] ], JSON_THROW_ON_ERROR );
@@ -248,14 +253,14 @@ $subjectUpload = wfPrototypeUpload(
 	$subjectApi,
 	$subjectCookie,
 	'/var/www/html/w/tests/phpunit/data/media/rgb-png.png',
-	'Private-photo.png'
+	$fileTitle
 );
 wfPrototypeRequire( is_string( $subjectUpload['timestamp'] ?? null ), 'Subject file version unavailable.' );
 $subjectImageInfo = wfPrototypeRequest( $subjectApi, [
 	'action' => 'query',
 	'prop' => 'imageinfo',
 	'iiprop' => 'url',
-	'titles' => 'File:Private-photo.png',
+	'titles' => $prefixedFileTitle,
 ], $subjectCookie );
 $subjectImagePages = $subjectImageInfo['query']['pages'] ?? [];
 $subjectImagePage = reset( $subjectImagePages );
@@ -269,9 +274,16 @@ wfPrototypeRequire(
 );
 $upload = $subjectUpload;
 wfPrototypeRequire( is_string( $upload['timestamp'] ?? null ), 'Uploaded file version unavailable.' );
-$mapping = [ 'fileTitle' => 'File:Private-photo.png', 'originalSubject' => 's123',
-	'mediaId' => 'm456', 'version' => $upload['timestamp'],
+$mapping = [ 'managedFileId' => $managedFileId, 'version' => $upload['timestamp'],
 	'fingerprint' => 'sha256:' . hash( 'sha256', $fileBytes ) ];
+$managedFileRecord = [
+	'managedFileId' => $managedFileId,
+	'fileTitle' => $prefixedFileTitle,
+	'schema' => 'persons',
+	'originalSubject' => 's12345678901234',
+	'mediaId' => 'm456',
+	'fileName' => 'Private-photo.png',
+];
 $initialMetadata = json_encode( $mapping + [ 'note' => 'Initial metadata' ], JSON_THROW_ON_ERROR );
 $metadata = json_encode( $mapping, JSON_THROW_ON_ERROR );
 $metadataTitle = "PrototypeMetadata-$reference";
@@ -281,9 +293,11 @@ $historicalSubjectRevision = wfPrototypeEditPage(
 );
 wfPrototypeEditPage( $subjectApi, $subjectCookie, 'Prototype subject', $subject );
 wfPrototypeEditPage( $subjectApi, $subjectCookie, 'Prototype restricted subject', $subject );
-wfPrototypeEditPage( $subjectApi, $subjectCookie, 'File:Private-photo.png', 'Private media file page' );
+wfPrototypeEditPage( $subjectApi, $subjectCookie, $prefixedFileTitle, 'Private media file page' );
 wfPrototypeEditPage( $metadataApi, $metadataCookie, $metadataTitle, $initialMetadata );
 wfPrototypeEditPage( $metadataApi, $metadataCookie, $metadataTitle, $metadata );
+wfPrototypeEditPage( $metadataApi, $metadataCookie, $managedFileMetadataTitle,
+	json_encode( $managedFileRecord, JSON_THROW_ON_ERROR ) );
 $sourceUserInfo = wfPrototypeRequest(
 	$subjectApi,
 	[ 'action' => 'query', 'meta' => 'userinfo', 'uiprop' => 'rights' ],
@@ -295,7 +309,7 @@ wfPrototypeRequire(
 );
 $subjectMediaEndpoint = 'http://127.0.0.1:8081/w/private-media.php?';
 $readerMediaUrl = $subjectMediaEndpoint . http_build_query( [
-	'title' => 'File:Private-photo.png',
+	'title' => $prefixedFileTitle,
 	'timestamp' => $upload['timestamp'],
 ] );
 [ $readerStreamStatus, $readerStreamHeaders, $readerStreamBytes ] =
@@ -311,19 +325,22 @@ wfPrototypeRequire(
 	$anonymousStreamStatus === 404 && !str_contains( $anonymousStreamBody, 'PNG' ),
 	'Anonymous reader accessed the authenticated Subject media endpoint.'
 );
-
 $revisions = [ 'action' => 'query', 'prop' => 'revisions', 'rvprop' => 'content', 'rvslots' => 'main' ];
 $subjectData = wfPrototypeRequest(
 	$subjectApi, $revisions + [ 'titles' => 'Prototype subject' ], $subjectCookie
 );
 $subjectResponse = json_encode( $subjectData, JSON_THROW_ON_ERROR );
 wfPrototypeRequire( str_contains( $subjectResponse, $reference ), 'Authorized Subject read is missing the reference.' );
-wfPrototypeRequire( !str_contains( $subjectResponse, 'Private-photo.png' ), 'Subject response exposes the file title.' );
+wfPrototypeRequire( !str_contains( $subjectResponse, $fileTitle ), 'Subject response exposes the file title.' );
+wfPrototypeRequire( !str_contains( $subjectResponse, $managedFileId ),
+	'Subject response exposes the managed-file ID.' );
 $subjectExport = wfPrototypeRequest(
 	$subjectApi, [ 'action' => 'query', 'titles' => 'Prototype subject', 'export' => 1 ], $subjectCookie
 );
-wfPrototypeRequire( !str_contains( json_encode( $subjectExport, JSON_THROW_ON_ERROR ), 'Private-photo.png' ),
+wfPrototypeRequire( !str_contains( json_encode( $subjectExport, JSON_THROW_ON_ERROR ), $fileTitle ),
 	'Subject-only export unexpectedly contains the separate metadata.' );
+wfPrototypeRequire( !str_contains( json_encode( $subjectExport, JSON_THROW_ON_ERROR ), $managedFileId ),
+	'Subject-only export unexpectedly contains the managed-file ID.' );
 $gatewayUrl = 'http://127.0.0.1:8084/w/media-reference.php?' . http_build_query( [
 	'page' => 'Prototype subject',
 	'reference' => $reference,
@@ -336,26 +353,47 @@ wfPrototypeRequire( $gatewayStatus === 200 && $gatewayBytes === $fileBytes &&
 		"HTTP $gatewayStatus." );
 wfPrototypeRequire( ( $gatewayHeaders['cache-control'] ?? '' ) === 'private, no-store' &&
 	( $gatewayHeaders['vary'] ?? '' ) === 'Cookie', 'Gateway media cache headers are unsafe.' );
+sleep( 1 );
 $secondUpload = wfPrototypeUpload(
 	$subjectApi,
 	$subjectCookie,
 	'/var/www/html/w/tests/phpunit/data/media/rgb-na-png.png',
-	'Private-photo.png',
+	$fileTitle,
 	true
 );
 wfPrototypeRequire( is_string( $secondUpload['timestamp'] ?? null ), 'Replacement file version unavailable.' );
+wfPrototypeRequire( $secondUpload['timestamp'] !== $upload['timestamp'],
+	'Replacement upload did not create a distinct timestamped version.' );
+$archivedMediaUrl = $subjectMediaEndpoint . http_build_query( [
+	'title' => $prefixedFileTitle,
+	'timestamp' => $upload['timestamp'],
+] );
+[ $readerArchivedStatus, , $readerArchivedBytes ] =
+	wfPrototypeGetAuthorizedPage( $archivedMediaUrl, $subjectReaderCookie );
+wfPrototypeRequire(
+	$readerArchivedStatus === 200 && $readerArchivedBytes === $fileBytes,
+	'Authorized Subject reader could not stream the visible archived version: HTTP ' .
+		$readerArchivedStatus . ', ' . strlen( $readerArchivedBytes ) . ' bytes.'
+);
 $beforeRevisionDelete = wfPrototypeGetAuthorizedPage( $gatewayUrl, $subjectReaderCookie );
 wfPrototypeRequire(
 	$beforeRevisionDelete[0] === 200 && $beforeRevisionDelete[2] === $fileBytes,
 	'Gateway could not retrieve a pinned archived version before it was hidden: ' .
 		'HTTP ' . $beforeRevisionDelete[0] . ', ' . strlen( $beforeRevisionDelete[2] ) . ' bytes.'
 );
+wfPrototypeLogin( $subjectApi, $subjectDeniedReaderCookie, $password, 'PrototypeDeniedReader' );
+[ $deniedReaderStreamStatus, , $deniedReaderStreamBody ] =
+	wfPrototypeGetAuthorizedPage( $readerMediaUrl, $subjectDeniedReaderCookie );
+wfPrototypeRequire(
+	$deniedReaderStreamStatus === 404 && $deniedReaderStreamBody === 'Media unavailable',
+	'Subject reader without File-page permission accessed the authenticated media endpoint.'
+);
 $fileHistory = wfPrototypeRequest( $subjectApi, [
 	'action' => 'query',
 	'prop' => 'imageinfo',
 	'iiprop' => 'timestamp|archivename|url',
 	'iilimit' => 'max',
-	'titles' => 'File:Private-photo.png',
+	'titles' => $prefixedFileTitle,
 ], $subjectCookie );
 $historyPages = $fileHistory['query']['pages'] ?? [];
 $historyPage = reset( $historyPages );
@@ -373,13 +411,13 @@ wfPrototypeRequire(
 	'Archived file version identifier or URL unavailable before revision deletion.'
 );
 $archiveTimestamp = explode( '!', $archiveName, 2 )[0];
-wfPrototypeRevisionDelete( $subjectApi, $subjectCookie, 'File:Private-photo.png', $archiveTimestamp );
+wfPrototypeRevisionDelete( $subjectApi, $subjectCookie, $prefixedFileTitle, $archiveTimestamp );
 $deletedImageInfo = wfPrototypeRequest( $subjectApi, [
 	'action' => 'query',
 	'prop' => 'imageinfo',
 	'iiprop' => 'timestamp|url',
 	'iilimit' => 'max',
-	'titles' => 'File:Private-photo.png',
+	'titles' => $prefixedFileTitle,
 ], $subjectCookie );
 $deletedImageItems = reset( $deletedImageInfo['query']['pages'] )['imageinfo'] ?? [];
 $hiddenVersion = null;
@@ -424,7 +462,7 @@ wfPrototypeRequire( $publicSubjectStatus === 200 && str_contains( $publicSubject
 	'The public Subject fixture is not readable by anonymous users.' );
 $publicFilePage = wfPrototypeRequest(
 	$subjectApi,
-	$revisions + [ 'titles' => 'File:Private-photo.png' ],
+	$revisions + [ 'titles' => $prefixedFileTitle ],
 	$anonymousCookie
 );
 wfPrototypeRequire( isset( $publicFilePage['error'] ), 'Anonymous reader unexpectedly read the File page.' );
@@ -448,8 +486,11 @@ wfPrototypeRequire( $historicalGatewayStatus === 404 && $historicalGatewayBody =
 
 $requests = [
 	$revisions + [ 'titles' => $metadataTitle ],
+	$revisions + [ 'titles' => $managedFileMetadataTitle ],
 	[ 'action' => 'query', 'titles' => $metadataTitle, 'export' => 1 ],
+	[ 'action' => 'query', 'titles' => $managedFileMetadataTitle, 'export' => 1 ],
 	[ 'action' => 'query', 'list' => 'allpages', 'apprefix' => 'PrototypeMetadata-' ],
+	[ 'action' => 'query', 'list' => 'allpages', 'apprefix' => 'PrototypeManagedFile-' ],
 	[ 'action' => 'query', 'list' => 'search', 'srsearch' => 'Private-photo' ],
 ];
 foreach ( $requests as $params ) {
@@ -465,7 +506,7 @@ $imageInfo = wfPrototypeRequest( $subjectApi, [
 	'action' => 'query',
 	'prop' => 'imageinfo',
 	'iiprop' => 'url',
-	'titles' => 'File:Private-photo.png',
+	'titles' => $prefixedFileTitle,
 ], $subjectCookie );
 $imagePages = $imageInfo['query']['pages'] ?? [];
 $imagePage = reset( $imagePages );
@@ -481,7 +522,7 @@ wfPrototypeRequire(
 	'Native img_auth URL bypassed the authenticated media endpoint.'
 );
 $currentMediaUrl = $subjectMediaEndpoint . http_build_query( [
-	'title' => 'File:Private-photo.png',
+	'title' => $prefixedFileTitle,
 	'timestamp' => $secondUpload['timestamp'],
 ] );
 [ $adminMediaStatus, $mediaHeaders, $adminMediaBytes ] =
@@ -499,13 +540,17 @@ wfPrototypeRequire( ( $mediaHeaders['cache-control'] ?? '' ) === 'private, no-st
 $metadataWeb = 'http://127.0.0.1:8082/w/index.php?';
 $pages = [
 	[ 'title' => $metadataTitle, 'action' => 'raw' ],
+	[ 'title' => $managedFileMetadataTitle, 'action' => 'raw' ],
 	[ 'title' => "Special:Export/$metadataTitle" ],
+	[ 'title' => "Special:Export/$managedFileMetadataTitle" ],
 	[ 'title' => 'Special:AllPages', 'from' => 'PrototypeMetadata-' ],
+	[ 'title' => 'Special:AllPages', 'from' => 'PrototypeManagedFile-' ],
 	[ 'title' => 'Special:Search', 'search' => 'PrototypeMetadata' ],
+	[ 'title' => 'Special:Search', 'search' => 'Private-photo' ],
 ];
 foreach ( $pages as $params ) {
 	$body = wfPrototypeGetPage( $metadataWeb . http_build_query( $params ) );
-	wfPrototypeRequire( !str_contains( $body, 'Private-photo.png' ) && !str_contains( $body, 's123' ),
+	wfPrototypeRequire( !str_contains( $body, 'Private-photo.png' ) && !str_contains( $body, 's12345678901234' ),
 		'An anonymous page request disclosed metadata content.' );
 	if ( str_starts_with( $params['title'], 'Special:AllPages' ) ||
 		str_starts_with( $params['title'], 'Special:Search' )
@@ -515,8 +560,14 @@ foreach ( $pages as $params ) {
 }
 
 $adminMetadata = wfPrototypeRequest( $metadataApi, $revisions + [ 'titles' => $metadataTitle ], $metadataCookie );
+$adminManagedFileRecord = wfPrototypeRequest(
+	$metadataApi, $revisions + [ 'titles' => $managedFileMetadataTitle ], $metadataCookie
+);
 $export = wfPrototypeRequest(
 	$metadataApi, [ 'action' => 'query', 'titles' => $metadataTitle, 'export' => 1 ], $metadataCookie
+);
+$managedFileExport = wfPrototypeRequest(
+	$metadataApi, [ 'action' => 'query', 'titles' => $managedFileMetadataTitle, 'export' => 1 ], $metadataCookie
 );
 $historyRequest = [
 	'action' => 'query', 'titles' => $metadataTitle, 'prop' => 'revisions', 'rvprop' => 'ids|content',
@@ -524,10 +575,15 @@ $historyRequest = [
 ];
 $sourceHistory = wfPrototypeRequest( $metadataApi, $historyRequest, $metadataCookie );
 wfPrototypeRequire( wfPrototypeRevisionCount( $sourceHistory ) === 2, 'Source metadata history is incomplete.' );
-wfPrototypeRequire( str_contains( json_encode( $adminMetadata, JSON_THROW_ON_ERROR ), 'Private-photo.png' ),
-	'Authorized metadata read failed.' );
-wfPrototypeRequire( str_contains( json_encode( $export['query']['export'] ?? null, JSON_THROW_ON_ERROR ), 'Private-photo.png' ),
-	'Authorized metadata export failed.' );
+wfPrototypeRequire(
+	str_contains( json_encode( $adminMetadata, JSON_THROW_ON_ERROR ), $managedFileId ) &&
+	!str_contains( json_encode( $adminMetadata, JSON_THROW_ON_ERROR ), $fileTitle ),
+	'Reference record does not separate the managed-file ID from its File title.'
+);
+wfPrototypeRequire( str_contains( json_encode( $adminManagedFileRecord, JSON_THROW_ON_ERROR ), 'Private-photo.png' ),
+	'Authorized managed-file record read failed.' );
+wfPrototypeRequire( str_contains( json_encode( $managedFileExport['query']['export'] ?? null, JSON_THROW_ON_ERROR ),
+	'Private-photo.png' ), 'Authorized managed-file record export failed.' );
 $xml = $export['query']['export']['*'] ?? null;
 wfPrototypeRequire( is_string( $xml ), 'Export did not contain XML.' );
 wfPrototypeRequire( !str_contains( $xml, 'Initial metadata' ), 'Expected a current-only metadata export.' );
@@ -537,16 +593,33 @@ $historyExportUrl = 'http://127.0.0.1:8082/w/index.php?' . http_build_query( [
 	'wpDownload' => 1,
 ] );
 [ $historyExportStatus, , $historyXml ] = wfPrototypeGetAuthorizedPage( $historyExportUrl, $metadataCookie );
-wfPrototypeRequire( $historyExportStatus === 200 && str_contains( $historyXml, 'Initial metadata' ) &&
-	str_contains( $historyXml, 'Private-photo.png' ), 'Full-history metadata export failed.' );
+wfPrototypeRequire( $historyExportStatus === 200 && str_contains( $historyXml, 'Initial metadata' ),
+	'Full-history reference metadata export failed.' );
+$managedFileHistoryExportUrl = 'http://127.0.0.1:8082/w/index.php?' . http_build_query( [
+	'title' => "Special:Export/$managedFileMetadataTitle",
+	'history' => 1,
+	'wpDownload' => 1,
+] );
+[ $managedFileHistoryExportStatus, , $managedFileHistoryXml ] =
+	wfPrototypeGetAuthorizedPage( $managedFileHistoryExportUrl, $metadataCookie );
+wfPrototypeRequire( $managedFileHistoryExportStatus === 200 &&
+	str_contains( $managedFileHistoryXml, 'Private-photo.png' ), 'Managed-file metadata export failed.' );
 wfPrototypeLogin( $restoreApi, $restoreCookie, $password );
 $beforeImport = wfPrototypeRequest( $restoreApi, $historyRequest, $restoreCookie );
 $pages = $beforeImport['query']['pages'] ?? [];
 $page = reset( $pages );
 wfPrototypeRequire( isset( $page['missing'] ), 'Metadata destination was not empty before import.' );
 wfPrototypeImport( $restoreApi, $restoreCookie, $historyXml );
+wfPrototypeImport( $restoreApi, $restoreCookie, $managedFileHistoryXml );
 $restored = wfPrototypeRequest( $restoreApi, $revisions + [ 'titles' => $metadataTitle ], $restoreCookie );
 wfPrototypeRequire( wfPrototypeRevisionContent( $restored ) === $metadata, 'Imported metadata changed.' );
+$restoredManagedFileRecord = wfPrototypeRequest(
+	$restoreApi, $revisions + [ 'titles' => $managedFileMetadataTitle ], $restoreCookie
+);
+wfPrototypeRequire(
+	wfPrototypeRevisionContent( $restoredManagedFileRecord ) === json_encode( $managedFileRecord, JSON_THROW_ON_ERROR ),
+	'Imported managed-file record changed.'
+);
 $restoredHistory = wfPrototypeRequest( $restoreApi, $historyRequest, $restoreCookie );
 wfPrototypeRequire( wfPrototypeRevisionCount( $restoredHistory ) >= 2 &&
 	str_contains( json_encode( $restoredHistory, JSON_THROW_ON_ERROR ), 'Initial metadata' ) &&

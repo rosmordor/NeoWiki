@@ -9,6 +9,10 @@ The experiment encodes a Subject ID and media ID in a globally unique MediaWiki 
 short example IDs are for the experiment only. MediaWiki retains its normal layout for unrelated files.
 Archived versions, thumbnails and deleted files use separate MediaWiki storage zones.
 
+A separate index prototype maps opaque `Nwmf-<id>.<ext>` File titles to the same Subject path shape using validated
+managed-file records. Its tests seed the records directly; rebuilding the index from the protected metadata wiki is
+not implemented.
+
 The integration test exercises `LocalFile` upload, re-upload, thumbnail creation and purge, delete and
 restore, and files belonging to different Subjects or media IDs. A separate browser test uses real
 multipart uploads through the MediaWiki API in a disposable wiki. It checks the stored paths, HTTP
@@ -77,11 +81,12 @@ anonymous Action API reads, exports, listing and search, plus raw and Special-pa
 administrator can export and import the full metadata history into the third private wiki with
 `Special:Export?history=1`. The Action API export omits earlier revisions; a Subject-only export omits the
 metadata. The experiment uploads file bytes to a non-web directory on the Subject wiki. The gateway checks
-the caller's Subject revision and `File:` page, confirms the revision contains the opaque reference, retrieves
-the mapping with a test-only metadata-wiki account, then requests the pinned version from the Subject-wiki
-endpoint using the caller's session and verifies its SHA-256 fingerprint. The endpoint checks the caller's
-`Authority` for the `File:` page and selected version. The test rejects anonymous access and references absent
-from historical revisions, and checks private cache headers. Because public-wiki `img_auth.php` does not enforce
+the caller's Subject revision and `File:` page, confirms the revision contains the opaque reference, reads the
+protected reference record and its separate managed-file record with a test-only metadata-wiki account, then
+requests the pinned version from the Subject-wiki endpoint using the caller's session and verifies its SHA-256
+fingerprint. The endpoint checks the caller's `Authority` for the `File:` page and selected version. The test rejects
+anonymous access and references absent from historical revisions, denies a logged-in user without `File:` page read
+permission, and checks private cache headers. Because public-wiki `img_auth.php` does not enforce
 per-File-page reads, the test router blocks native `img_auth.php` URLs; this is not a production routing solution.
 It also revision-deletes a pinned archived version and confirms the gateway returns a generic unavailable response.
 

@@ -14,6 +14,7 @@ require_once __DIR__ . '/PrototypeS3MediaBackend.php';
 
 /**
  * @group Database
+ * @coversNothing
  */
 class PrototypeS3MediaRepoTest extends ApiTestCase {
 	private S3Client $client;
@@ -93,6 +94,25 @@ class PrototypeS3MediaRepoTest extends ApiTestCase {
 		$this->assertObjectBytes( 'persons/s123/m789/photo.png', 'greyscale-png.png' );
 		$this->assertObjectBytes( 'organizations/s123/m456/photo.png', 'rgb-png.png' );
 		$this->assertObjectBytes( $ordinary->getRel(), 'rgb-png.png' );
+	}
+
+	public function testOpaqueFileTitleUsesDerivedManagedFileIndex(): void {
+		$managedFileId = str_repeat( 'd', 32 );
+		$fileTitle = "Nwmf-$managedFileId.png";
+		PrototypeManagedFileIndex::rebuild( [ [
+			'managedFileId' => $managedFileId,
+			'fileTitle' => "File:$fileTitle",
+			'schema' => 'persons',
+			'originalSubject' => 's12345678901234',
+			'mediaId' => 'm456',
+			'fileName' => 'photo.png',
+		] ] );
+
+		$file = $this->upload( $fileTitle, 'rgb-png.png' );
+
+		$this->assertStringNotContainsString( 's12345678901234', $file->getTitle()->getPrefixedText() );
+		$this->assertSame( '/prototype/persons/s12345678901234/m456/photo.png', $file->getUrl() );
+		$this->assertObjectBytes( 'persons/s12345678901234/m456/photo.png', 'rgb-png.png' );
 	}
 
 	public function testThumbnailVersionsDeletionAndRestoration(): void {

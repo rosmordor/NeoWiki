@@ -34,6 +34,8 @@ docker run --rm --network none \
 		done
 		MW_CONFIG_FILE="$subject/LocalSettings.php" php maintenance/run.php createAndPromote \
 			PrototypeReader "$NEOWIKI_PROTOTYPE_PASSWORD" >/dev/null
+		MW_CONFIG_FILE="$subject/LocalSettings.php" php maintenance/run.php createAndPromote \
+			PrototypeDeniedReader "$NEOWIKI_PROTOTYPE_PASSWORD" >/dev/null
 		printf "\nrequire \"/prototype/PrivateMetadataSettings.php\";\n" >> "$metadata/LocalSettings.php"
 		printf "\nrequire \"/prototype/PrivateMetadataSettings.php\";\n" >> "$restore/LocalSettings.php"
 		printf "\nrequire \"/prototype/SubjectAccessSettings.php\";\n" >> "$subject/LocalSettings.php"
@@ -73,6 +75,12 @@ docker run --rm --network none \
 		done
 		if ! php -d zend.exception_ignore_args=1 /prototype/PrivateMetadataHttpTest.php; then
 			cat "$subject/gateway.log" "$subject/server.log" "$metadata/server.log" >&2
+			exit 1
+		fi
+		if ! MW_CONFIG_FILE="$subject/LocalSettings.php" NEOWIKI_MEDIA_GATEWAY=1 \
+			NEOWIKI_MEDIA_PROTOTYPE=1 MW_SKIP_EXTERNAL_DEPENDENCIES=1 \
+			vendor/bin/phpunit --bootstrap tests/phpunit/bootstrap.php /prototype/PrototypeMediaRepoTest.php; then
+			cat "$subject/server.log" >&2
 			exit 1
 		fi
 	'

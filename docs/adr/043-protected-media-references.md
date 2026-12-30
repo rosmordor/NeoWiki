@@ -13,12 +13,15 @@ the original Subject's identity on the File page can disclose it to a reader who
 ## Decision
 
 A media Value on a Subject page contains opaque reference IDs. Separate protected MediaWiki metadata pages hold the
-authoritative mapping from each ID to a file and selected version, and the managed file's original Subject and storage
-identity. The Subject revision remains authoritative for which references it contains. The IDs are not credentials.
+authoritative mapping from each reference ID to a managed-file ID, selected version and fingerprint. A separate
+protected managed-file record, keyed by that opaque ID, holds the opaque File title and storage identity: schema,
+original Subject ID, media ID and original filename. Neither the ID nor the File title encodes the original Subject.
+The Subject revision remains authoritative for which references it contains. The IDs are not credentials.
 
 Each reference selects a specific version. Changing that selection creates a new reference; the previous mapping remains
 available to historical revisions. Managed files and their metadata are retained when references or the original
-Subject are removed. A derived lookup index is not authoritative.
+Subject are removed. The Subject wiki retains the bytes. A derived local lookup index may map opaque File titles to
+storage paths, but it is rebuildable from the protected managed-file records and is not authoritative.
 
 This is an exception to ADR 4's decision not to create dedicated pages for structured data.
 

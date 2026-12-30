@@ -16,12 +16,12 @@ $wgGroupPermissions['sysop']['deletedtext'] = true;
 $wgGroupPermissions['sysop']['deleterevision'] = true;
 
 $wgHooks['getUserPermissionsErrors'][] = static function ( $title, $user, $action, &$result ) {
-	$canReadFilePage = $title->getPrefixedText() === 'File:Private-photo.png' &&
+	$canReadFilePage = $title->getPrefixedText() === 'File:Nwmf-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png' &&
 		$user->getName() === 'PrototypeReader';
 	if (
 		in_array( $title->getPrefixedText(), [
 			'Prototype restricted subject',
-			'File:Private-photo.png',
+			'File:Nwmf-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png',
 		], true ) &&
 		$action === 'read' &&
 		!$user->isAllowed( 'editinterface' ) &&
