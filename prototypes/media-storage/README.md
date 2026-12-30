@@ -71,30 +71,26 @@ sh prototypes/media-storage/run-private-metadata-http-experiment.sh
 
 This creates three disposable SQLite wikis in a network-isolated container, with separate databases and
 loopback HTTP servers. A public page holds an opaque reference; a second wiki holds sample metadata and
-denies anonymous and ordinary users wiki-wide read access. Using real HTTP sessions, the experiment checks
+denies anonymous and ordinary users wiki-wide read access. The Subject wiki keeps file bytes outside its web
+root. Using real HTTP sessions, the experiment checks
 anonymous Action API reads, exports, listing and search, plus raw and Special-page access, and confirms an
 administrator can export and import the full metadata history into the third private wiki with
 `Special:Export?history=1`. The Action API export omits earlier revisions; a Subject-only export omits the
-metadata. The experiment also uploads a file to a non-web-accessible directory and checks that MediaWiki's
-`img_auth.php` URL denies anonymous access, while the metadata-wiki administrator receives the exact file
-bytes and private, cookie-varying cache headers. A gateway prototype forwards the caller's Subject-wiki
-session to MediaWiki to read-check the requested Subject revision and confirm that it contains the opaque
-reference. It then uses a generated, test-only service password to retrieve the matching metadata and
-version from the private wiki, checks the SHA-256 fingerprint, and streams the bytes. The test allows the
-administrator and denies an anonymous reader, rejects a reference absent from the requested historical
-revision, verifies the caller can read the matching `File:` page in the Subject wiki, and checks that responses
-do not enter shared caches. It also uploads a replacement file version, revision-deletes the pinned archived
-version, verifies MediaWiki omits its URL even for the test account with `deletedtext`, and confirms a normal
-Subject reader receives the gateway's generic unavailable response.
+metadata. The experiment uploads file bytes to a non-web directory on the Subject wiki. The gateway checks
+the caller's Subject revision and `File:` page, confirms the revision contains the opaque reference, retrieves
+the mapping with a test-only metadata-wiki account, then requests the pinned version from the Subject-wiki
+endpoint using the caller's session and verifies its SHA-256 fingerprint. The endpoint checks the caller's
+`Authority` for the `File:` page and selected version. The test rejects anonymous access and references absent
+from historical revisions, and checks private cache headers. Because public-wiki `img_auth.php` does not enforce
+per-File-page reads, the test router blocks native `img_auth.php` URLs; this is not a production routing solution.
+It also revision-deletes a pinned archived version and confirms the gateway returns a generic unavailable response.
 
 **These are experiments, not a privacy solution.** They do not implement a NeoWiki media Value or resolve
-the reference against real Subject JSON. MediaWiki's image authorization on the private wiki enforces its
-whole-wiki read right. The revision-deletion test covers only this MediaWiki `oldimage`/`imageinfo` path; it
-does not validate alternate or direct archived-file access, production rights configuration, or the eventual
-service identity's permission boundary. User identity synchronization, least-privilege service credentials,
-transport security between deployed wikis, file-byte backup/transfer, conflict handling and production
-deployment remain unresolved. The separate wiki and gateway are
-prototypes, not accepted production dependencies. Page-level permission hooks alone do not meet the
+the reference against real Subject JSON. Blocking native upload URLs is specific to the prototype router; production
+routing and storage must prevent bypasses. The endpoint and gateway do not validate production rights configuration
+or service identity. User identity synchronization, least-privilege service credentials, inter-wiki transport,
+file-byte backup/transfer, conflict handling and production deployment remain unresolved. The separate wiki and
+gateway are prototypes, not accepted production dependencies. Page-level permission hooks alone do not meet the
 protection requirements.
 
 ## Run the S3-compatible experiment

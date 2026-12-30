@@ -64,15 +64,13 @@ function wfPrototypeGatewayMetadataCookie( string $api, string $password ): stri
 
 function wfPrototypeGatewayMediaResponse(
 	string $url,
-	string $cookieJar,
+	?string $requestCookie,
 	string $expectedFingerprint
-): array {
+): ?array {
 	$headers = [];
 	$curl = curl_init( $url );
-	curl_setopt_array( $curl, [
+	$options = [
 		CURLOPT_RETURNTRANSFER => true,
-		CURLOPT_COOKIEFILE => $cookieJar,
-		CURLOPT_COOKIEJAR => $cookieJar,
 		CURLOPT_TIMEOUT => 30,
 		CURLOPT_HEADERFUNCTION => static function ( $curl, string $header ) use ( &$headers ): int {
 			$parts = explode( ':', $header, 2 );
@@ -81,10 +79,21 @@ function wfPrototypeGatewayMediaResponse(
 			}
 			return strlen( $header );
 		},
-	] );
+	];
+	if ( $requestCookie !== null ) {
+		$options[CURLOPT_HTTPHEADER] = [ 'Cookie: ' . $requestCookie ];
+	}
+	curl_setopt_array( $curl, $options );
 	$bytes = curl_exec( $curl );
-	if ( $bytes === false || curl_getinfo( $curl, CURLINFO_RESPONSE_CODE ) !== 200 ) {
+	if ( $bytes === false ) {
 		throw new RuntimeException( 'Private media fetch failed.' );
+	}
+	$status = curl_getinfo( $curl, CURLINFO_RESPONSE_CODE );
+	if ( in_array( $status, [ 403, 404 ], true ) ) {
+		return null;
+	}
+	if ( $status !== 200 ) {
+		throw new RuntimeException( 'Subject media endpoint returned an unexpected status.' );
 	}
 	$fingerprint = 'sha256:' . hash( 'sha256', $bytes );
 	if ( !hash_equals( $expectedFingerprint, $fingerprint ) ) {
@@ -120,9 +129,10 @@ if (
 }
 
 $subjectApi = getenv( 'NEOWIKI_SUBJECT_API_URL' );
+$subjectMediaEndpoint = getenv( 'NEOWIKI_SUBJECT_MEDIA_ENDPOINT_URL' );
 $metadataApi = getenv( 'NEOWIKI_METADATA_API_URL' );
 $servicePassword = getenv( 'NEOWIKI_METADATA_SERVICE_PASSWORD' );
-if ( !$subjectApi || !$metadataApi || !$servicePassword ) {
+if ( !$subjectApi || !$subjectMediaEndpoint || !$metadataApi || !$servicePassword ) {
 	wfPrototypeGatewayError( 503 );
 }
 
@@ -215,31 +225,19 @@ try {
 		wfPrototypeGatewayError( 404 );
 	}
 
-	$imageInfoResponse = wfPrototypeGatewayApi( $metadataApi, [
-		'action' => 'query',
-		'prop' => 'imageinfo',
-		'iiprop' => 'url|timestamp',
-		'iilimit' => 'max',
-		'titles' => $metadata['fileTitle'],
-	], $metadataCookie );
-	$imagePages = $imageInfoResponse['query']['pages'] ?? [];
-	$imagePage = reset( $imagePages );
-	$imageInfos = $imagePage['imageinfo'] ?? [];
-	$selectedVersion = null;
-	foreach ( $imageInfos as $imageInfo ) {
-		if ( ( $imageInfo['timestamp'] ?? null ) === $metadata['version'] ) {
-			$selectedVersion = $imageInfo;
-			break;
-		}
-	}
-	if ( !is_array( $selectedVersion ) || !is_string( $selectedVersion['url'] ?? null ) ) {
-		wfPrototypeGatewayError( 404 );
-	}
-	[ $contentType, $bytes ] = wfPrototypeGatewayMediaResponse(
-		$selectedVersion['url'],
-		$metadataCookie,
+	$mediaUrl = $subjectMediaEndpoint . '?' . http_build_query( [
+		'title' => $metadata['fileTitle'],
+		'timestamp' => $metadata['version'],
+	] );
+	$mediaResponse = wfPrototypeGatewayMediaResponse(
+		$mediaUrl,
+		$_SERVER['HTTP_COOKIE'] ?? null,
 		$metadata['fingerprint']
 	);
+	if ( $mediaResponse === null ) {
+		wfPrototypeGatewayError( 404 );
+	}
+	[ $contentType, $bytes ] = $mediaResponse;
 	header( 'Cache-Control: private, no-store' );
 	header( 'Vary: Cookie' );
 	header( 'X-Content-Type-Options: nosniff' );

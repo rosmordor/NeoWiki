@@ -9,6 +9,12 @@ if (
 	throw new RuntimeException( 'Subject access settings are for the isolated SQLite prototype only.' );
 }
 
+$wgEnableUploads = true;
+$wgUploadDirectory = dirname( MW_CONFIG_FILE ) . '/uploads';
+$wgUploadPath = "$wgScriptPath/img_auth.php";
+$wgGroupPermissions['sysop']['deletedtext'] = true;
+$wgGroupPermissions['sysop']['deleterevision'] = true;
+
 $wgHooks['getUserPermissionsErrors'][] = static function ( $title, $user, $action, &$result ) {
 	$canReadFilePage = $title->getPrefixedText() === 'File:Private-photo.png' &&
 		$user->getName() === 'PrototypeReader';

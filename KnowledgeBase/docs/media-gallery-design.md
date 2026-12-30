@@ -113,17 +113,14 @@ the repository. MediaWiki's own files that are not associated with a Subject sti
 MediaWiki's standard upload handling does not preserve slashes as file-title hierarchy, and its normal repository layout
 does not provide Subject-prefixed keys. The local and MinIO prototypes exercised originals, thumbnails, archived
 versions, deletion and restoration, but not transcodes, security or Amazon S3. Their title-based mapping must be
-redesigned for the protected metadata model and tested again before production integration. Their media URLs expose
-the Subject-based storage path, so private delivery must not expose those URLs to readers who cannot read the original
-Subject. A separate-wiki prototype confirmed that MediaWiki's `img_auth.php` can serve a file from a non-public
-directory to a reader allowed by that wiki's whole-wiki `read` right. It does not check the caller's permission on a
-Subject in the separate public wiki. A gateway prototype now forwards the caller's session to check that the requested
-Subject revision and the matching `File:` page are readable and that the revision contains the opaque reference, then
-fetches the pinned version from the private wiki and verifies its fingerprint before streaming. The HTTP experiment now
-revision-deletes a pinned archived file version: MediaWiki omits the version URL from `imageinfo` even for the test
-account with `deletedtext`, and the gateway returns the generic unavailable response to a normal Subject reader. This
-only validates that MediaWiki path and test configuration; production service identity, alternate archived-file access
-and transport remain unvalidated.
+redesigned for the protected metadata model and tested again before production integration. The separate-wiki HTTP
+experiment found that public-wiki `img_auth.php` can serve a file without checking the caller's permission on its
+`File:` page. The current prototype keeps bytes on the Subject wiki, streams them through a custom endpoint that checks
+the caller's `Authority` on the `File:` page and selected version, and blocks native `img_auth.php` URLs in its test
+router. The gateway checks the Subject revision and `File:` page, confirms that revision contains the opaque reference,
+fetches the pinned version from the Subject endpoint using the caller's session, and verifies its fingerprint. The
+experiment denies anonymous streaming and hides a revision-deleted pinned version. This validates only the isolated
+MediaWiki configuration; production routing, storage, service identity, backup and transport remain unvalidated.
 
 ### File titles and renaming
 
