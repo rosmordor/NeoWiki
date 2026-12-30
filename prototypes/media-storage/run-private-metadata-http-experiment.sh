@@ -39,6 +39,9 @@ docker run --rm --network none \
 		printf "\nrequire \"/prototype/PrivateMetadataSettings.php\";\n" >> "$metadata/LocalSettings.php"
 		printf "\nrequire \"/prototype/PrivateMetadataSettings.php\";\n" >> "$restore/LocalSettings.php"
 		printf "\nrequire \"/prototype/SubjectAccessSettings.php\";\n" >> "$subject/LocalSettings.php"
+		MW_CONFIG_FILE="$metadata/LocalSettings.php" NEOWIKI_PRIVATE_METADATA=1 \
+			php maintenance/run.php createAndPromote --custom-groups=metadata-reader \
+			PrototypeMetadataReader "$NEOWIKI_PROTOTYPE_PASSWORD" >/dev/null
 		MW_CONFIG_FILE="$subject/LocalSettings.php" NEOWIKI_MEDIA_GATEWAY=1 NEOWIKI_SUBJECT_WIKI=1 \
 			php -S 127.0.0.1:8081 -t /var/www/html /prototype/subject-router.php \
 			>"$subject/server.log" 2>&1 &
@@ -53,6 +56,7 @@ docker run --rm --network none \
 			NEOWIKI_SUBJECT_API_URL=http://127.0.0.1:8081/w/api.php \
 			NEOWIKI_SUBJECT_MEDIA_ENDPOINT_URL=http://127.0.0.1:8081/w/private-media.php \
 			NEOWIKI_METADATA_API_URL=http://127.0.0.1:8082/w/api.php \
+			NEOWIKI_METADATA_SERVICE_USERNAME=PrototypeMetadataReader \
 			NEOWIKI_METADATA_SERVICE_PASSWORD="$NEOWIKI_PROTOTYPE_PASSWORD" \
 			php -S 127.0.0.1:8084 -t /var/www/html /prototype/subject-router.php \
 			>"$subject/gateway.log" 2>&1 &
@@ -79,6 +83,9 @@ docker run --rm --network none \
 		fi
 		if ! MW_CONFIG_FILE="$subject/LocalSettings.php" NEOWIKI_MEDIA_GATEWAY=1 \
 			NEOWIKI_MEDIA_PROTOTYPE=1 MW_SKIP_EXTERNAL_DEPENDENCIES=1 \
+			NEOWIKI_METADATA_API_URL=http://127.0.0.1:8082/w/api.php \
+			NEOWIKI_METADATA_SERVICE_USERNAME=PrototypeMetadataReader \
+			NEOWIKI_METADATA_SERVICE_PASSWORD="$NEOWIKI_PROTOTYPE_PASSWORD" \
 			vendor/bin/phpunit --bootstrap tests/phpunit/bootstrap.php /prototype/PrototypeMediaRepoTest.php; then
 			cat "$subject/server.log" >&2
 			exit 1
@@ -86,7 +93,7 @@ docker run --rm --network none \
 		if ! MW_INSTALL_PATH=/var/www/html/w MW_CONFIG_FILE="$subject/LocalSettings.php" \
 			NEOWIKI_MEDIA_GATEWAY=1 NEOWIKI_SUBJECT_WIKI=1 \
 			NEOWIKI_METADATA_API_URL=http://127.0.0.1:8082/w/api.php \
-			NEOWIKI_METADATA_SERVICE_USERNAME=PrototypeAdmin \
+			NEOWIKI_METADATA_SERVICE_USERNAME=PrototypeMetadataReader \
 			NEOWIKI_METADATA_SERVICE_PASSWORD="$NEOWIKI_PROTOTYPE_PASSWORD" \
 			php maintenance/run.php /prototype/RebuildPrototypeManagedFileIndex.php; then
 			cat "$subject/server.log" "$metadata/server.log" >&2

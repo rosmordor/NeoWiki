@@ -108,7 +108,10 @@ function wfPrototypeEditPage( string $api, string $cookie, string $title, string
 		'text' => $content,
 		'token' => $token,
 	], $cookie, true );
-	wfPrototypeRequire( ( $result['edit']['result'] ?? null ) === 'Success', "Could not create $title." );
+	wfPrototypeRequire(
+		( $result['edit']['result'] ?? null ) === 'Success',
+		"Could not create $title: " . json_encode( $result, JSON_THROW_ON_ERROR )
+	);
 	return (int)$result['edit']['newrevid'];
 }
 
@@ -225,6 +228,7 @@ $subjectCookie = '/tmp/neowiki-media-prototype-subject-cookie';
 $subjectReaderCookie = '/tmp/neowiki-media-prototype-subject-reader-cookie';
 $subjectDeniedReaderCookie = '/tmp/neowiki-media-prototype-subject-denied-reader-cookie';
 $metadataCookie = '/tmp/neowiki-media-prototype-metadata-cookie';
+$metadataServiceCookie = '/tmp/neowiki-media-prototype-metadata-service-cookie';
 $restoreCookie = '/tmp/neowiki-media-prototype-restore-cookie';
 $anonymousCookie = '/tmp/neowiki-media-prototype-anonymous-cookie';
 $reference = 'opaqueReference123';
@@ -238,6 +242,24 @@ $initialSubject = json_encode( [ 'propertyType' => 'media', 'value' => [] ], JSO
 wfPrototypeLogin( $subjectApi, $subjectCookie, $password );
 wfPrototypeLogin( $subjectApi, $subjectReaderCookie, $password, 'PrototypeReader' );
 wfPrototypeLogin( $metadataApi, $metadataCookie, $password );
+wfPrototypeLogin( $metadataApi, $metadataServiceCookie, $password, 'PrototypeMetadataReader' );
+$metadataServiceUserInfo = wfPrototypeRequest(
+	$metadataApi,
+	[ 'action' => 'query', 'meta' => 'userinfo', 'uiprop' => 'groups|rights' ],
+	$metadataServiceCookie
+);
+$metadataServiceRights = $metadataServiceUserInfo['query']['userinfo']['rights'] ?? [];
+wfPrototypeRequire( in_array( 'metadata-reader', $metadataServiceUserInfo['query']['userinfo']['groups'] ?? [], true ),
+	'Metadata service account is missing its read-only group.' );
+wfPrototypeRequire( in_array( 'read', $metadataServiceRights, true ),
+	'Metadata service account cannot read protected records.' );
+foreach ( [ 'edit', 'writeapi', 'delete', 'deletedtext', 'userrights' ] as $forbiddenRight ) {
+	wfPrototypeRequire(
+		!in_array( $forbiddenRight, $metadataServiceRights, true ),
+		"Metadata service account unexpectedly has the $forbiddenRight right: " .
+			json_encode( $metadataServiceUserInfo['query']['userinfo'], JSON_THROW_ON_ERROR )
+	);
+}
 $metadataUserInfo = wfPrototypeRequest(
 	$metadataApi,
 	[ 'action' => 'query', 'meta' => 'userinfo', 'uiprop' => 'rights' ],
@@ -298,6 +320,26 @@ wfPrototypeEditPage( $metadataApi, $metadataCookie, $metadataTitle, $initialMeta
 wfPrototypeEditPage( $metadataApi, $metadataCookie, $metadataTitle, $metadata );
 wfPrototypeEditPage( $metadataApi, $metadataCookie, $managedFileMetadataTitle,
 	json_encode( $managedFileRecord, JSON_THROW_ON_ERROR ) );
+$serviceTokenResponse = wfPrototypeRequest(
+	$metadataApi, [ 'action' => 'query', 'meta' => 'tokens' ], $metadataServiceCookie
+);
+$serviceEdit = wfPrototypeRequest( $metadataApi, [
+	'action' => 'edit',
+	'title' => $managedFileMetadataTitle,
+	'text' => '{}',
+	'token' => $serviceTokenResponse['query']['tokens']['csrftoken'] ?? '',
+], $metadataServiceCookie, true );
+wfPrototypeRequire( isset( $serviceEdit['error'] ), 'Metadata service account unexpectedly edited a record.' );
+$unchangedManagedFileRecord = wfPrototypeRequest(
+	$metadataApi, [
+		'action' => 'query', 'prop' => 'revisions', 'rvprop' => 'content', 'rvslots' => 'main',
+		'titles' => $managedFileMetadataTitle,
+	], $metadataCookie
+);
+wfPrototypeRequire(
+	wfPrototypeRevisionContent( $unchangedManagedFileRecord ) === json_encode( $managedFileRecord, JSON_THROW_ON_ERROR ),
+	'Denied metadata service edit changed the managed-file record.'
+);
 $sourceUserInfo = wfPrototypeRequest(
 	$subjectApi,
 	[ 'action' => 'query', 'meta' => 'userinfo', 'uiprop' => 'rights' ],

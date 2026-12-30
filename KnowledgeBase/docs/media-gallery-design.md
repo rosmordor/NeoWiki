@@ -125,8 +125,8 @@ the caller's `Authority` on the `File:` page and selected version, and blocks na
 router. The gateway checks the Subject revision and `File:` page, confirms that revision contains the opaque reference,
 fetches the pinned version from the Subject endpoint using the caller's session, and verifies its fingerprint. The
 experiment denies anonymous and unauthorized logged-in readers, and hides a revision-deleted pinned version. This
-validates only the isolated MediaWiki configuration; production routing, storage, service identity, backup and
-transport remain unvalidated.
+validates a read-only metadata service account only in the isolated MediaWiki configuration. Production routing,
+storage, service identity, backup and transport remain unvalidated.
 
 ### File titles and renaming
 

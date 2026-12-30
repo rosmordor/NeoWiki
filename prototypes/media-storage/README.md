@@ -74,8 +74,9 @@ sh prototypes/media-storage/run-private-metadata-http-experiment.sh
 ```
 
 This creates three disposable SQLite wikis in a network-isolated container, with separate databases and
-loopback HTTP servers. A public page holds an opaque reference; a second wiki holds sample metadata and
-denies anonymous and ordinary users wiki-wide read access. The Subject wiki keeps file bytes outside its web
+loopback HTTP servers. A public page holds an opaque reference; a second wiki holds sample metadata, denies anonymous
+and ordinary users wiki-wide read access, and grants a test-only service account read access without write rights. The
+Subject wiki keeps file bytes outside its web
 root. Using real HTTP sessions, the experiment checks
 anonymous Action API reads, exports, listing and search, plus raw and Special-page access, and confirms an
 administrator can export and import the full metadata history into the third private wiki with
@@ -94,9 +95,9 @@ generic unavailable response.
 
 **These are experiments, not a privacy solution.** They do not implement a NeoWiki media Value or resolve
 the reference against real Subject JSON. Blocking native upload URLs is specific to the prototype router; production
-routing and storage must prevent bypasses. The endpoint and gateway do not validate production rights configuration
-or service identity. User identity synchronization, least-privilege service credentials, inter-wiki transport,
-file-byte backup/transfer, conflict handling and production deployment remain unresolved. The separate wiki and
+routing and storage must prevent bypasses. The experiment checks a read-only service account only in the disposable
+metadata wiki; production rights configuration, identity mapping and credential lifecycle remain unvalidated.
+Inter-wiki transport, file-byte backup/transfer, conflict handling and production deployment remain unresolved. The separate wiki and
 gateway are prototypes, not accepted production dependencies. Page-level permission hooks alone do not meet the
 protection requirements.
 

@@ -11,6 +11,18 @@ if (
 
 $wgGroupPermissions['*']['read'] = false;
 $wgGroupPermissions['user']['read'] = false;
+$wgGroupPermissions['metadata-reader']['read'] = true;
+$metadataReaderRights = [];
+foreach ( [ '*', 'user', 'autoconfirmed', 'metadata-reader' ] as $group ) {
+	$metadataReaderRights = array_merge(
+		$metadataReaderRights,
+		array_keys( array_filter( $wgGroupPermissions[$group] ?? [] ) )
+	);
+}
+$wgRevokePermissions['metadata-reader'] = array_fill_keys(
+	array_diff( array_unique( $metadataReaderRights ), [ 'read' ] ),
+	true
+);
 $wgGroupPermissions['sysop']['read'] = true;
 $wgGroupPermissions['sysop']['deletedtext'] = true;
 $wgGroupPermissions['sysop']['deleterevision'] = true;

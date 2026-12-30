@@ -10,6 +10,7 @@ use Wikimedia\Mime\MimeAnalyzer;
 
 require_once __DIR__ . '/PrototypeMediaRepo.php';
 require_once __DIR__ . '/PrototypeManagedFileRecords.php';
+require_once __DIR__ . '/PrototypeMetadataApiClient.php';
 
 /**
  * @group Database
@@ -155,6 +156,34 @@ class PrototypeMediaRepoTest extends ApiTestCase {
 
 		$this->assertSame( [ $firstId, $secondId ], array_column( $records, 'managedFileId' ) );
 		$this->assertSame( $secondTitle, $requests[1]['apcontinue'] );
+	}
+
+	public function testRepositoryUsesIndexRebuiltFromProtectedMetadata(): void {
+		$endpoint = getenv( 'NEOWIKI_METADATA_API_URL' );
+		$username = getenv( 'NEOWIKI_METADATA_SERVICE_USERNAME' );
+		$password = getenv( 'NEOWIKI_METADATA_SERVICE_PASSWORD' );
+		if ( !$endpoint || !$username || !$password ) {
+			$this->markTestSkipped( 'Run only when the protected metadata wiki is available.' );
+		}
+
+		$client = new PrototypeMetadataApiClient( $endpoint );
+		$client->login( $username, $password );
+		$records = PrototypeManagedFileRecords::fromApi( [ $client, 'request' ] );
+		PrototypeManagedFileIndex::rebuild( $records );
+
+		$managedFileId = str_repeat( 'a', 32 );
+		$fileTitle = "Nwmf-$managedFileId.png";
+		$record = PrototypeManagedFileIndex::getByFileTitle( $fileTitle );
+		$file = $this->upload( $fileTitle, 'rgb-png.png' );
+		$expectedPath = implode( '/', [
+			$record['schema'],
+			$record['originalSubject'],
+			$record['mediaId'],
+			$record['fileName'],
+		] );
+
+		$this->assertSame( '/prototype/' . $expectedPath, $file->getUrl() );
+		$this->assertFileExists( $this->root . '/public/' . $expectedPath );
 	}
 
 	public function testOriginalUrlMatchesStoredPath(): void {

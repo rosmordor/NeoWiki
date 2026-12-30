@@ -41,7 +41,7 @@ function wfPrototypeGatewayApi(
 	return json_decode( $body, true, 512, JSON_THROW_ON_ERROR );
 }
 
-function wfPrototypeGatewayMetadataCookie( string $api, string $password ): string {
+function wfPrototypeGatewayMetadataCookie( string $api, string $username, string $password ): string {
 	$cookieJar = '/tmp/neowiki-media-prototype-gateway-cookie';
 	$tokenResponse = wfPrototypeGatewayApi( $api, [
 		'action' => 'query',
@@ -54,7 +54,7 @@ function wfPrototypeGatewayMetadataCookie( string $api, string $password ): stri
 	}
 	$result = wfPrototypeGatewayApi( $api, [
 		'action' => 'login',
-		'lgname' => 'PrototypeAdmin',
+		'lgname' => $username,
 		'lgpassword' => $password,
 		'lgtoken' => $token,
 	], $cookieJar );
@@ -133,8 +133,9 @@ if (
 $subjectApi = getenv( 'NEOWIKI_SUBJECT_API_URL' );
 $subjectMediaEndpoint = getenv( 'NEOWIKI_SUBJECT_MEDIA_ENDPOINT_URL' );
 $metadataApi = getenv( 'NEOWIKI_METADATA_API_URL' );
+$serviceUsername = getenv( 'NEOWIKI_METADATA_SERVICE_USERNAME' );
 $servicePassword = getenv( 'NEOWIKI_METADATA_SERVICE_PASSWORD' );
-if ( !$subjectApi || !$subjectMediaEndpoint || !$metadataApi || !$servicePassword ) {
+if ( !$subjectApi || !$subjectMediaEndpoint || !$metadataApi || !$serviceUsername || !$servicePassword ) {
 	wfPrototypeGatewayError( 503 );
 }
 
@@ -182,7 +183,7 @@ try {
 		wfPrototypeGatewayError( 404 );
 	}
 
-	$metadataCookie = wfPrototypeGatewayMetadataCookie( $metadataApi, $servicePassword );
+	$metadataCookie = wfPrototypeGatewayMetadataCookie( $metadataApi, $serviceUsername, $servicePassword );
 	$metadataResponse = wfPrototypeGatewayApi( $metadataApi, [
 		'action' => 'query',
 		'titles' => "PrototypeMetadata-$referenceId",
