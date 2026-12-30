@@ -1,0 +1,9 @@
+{
+  "description": "Web site",
+  "propertyDefinitions": {
+    "Web site": {
+      "type": "url",
+      "required": { "severity": "error" }
+    }
+  }
+}

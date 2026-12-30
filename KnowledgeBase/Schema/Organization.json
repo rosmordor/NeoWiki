@@ -60,9 +60,15 @@
         "severity": "error"
       }
     },
-    "Web links": {
-      "type": "url",
-      "multiple": true
+    "Web sites": {
+      "type": "relation",
+      "targetSchemas": [
+        "WebSite"
+      ],
+      "multiple": true,
+      "uniqueItems": {
+        "severity": "error"
+      }
     },
     "Details": {
       "type": "text"
