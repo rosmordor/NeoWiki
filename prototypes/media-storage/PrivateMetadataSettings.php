@@ -15,3 +15,6 @@ $wgGroupPermissions['sysop']['read'] = true;
 $wgGroupPermissions['*']['createaccount'] = false;
 $wgGroupPermissions['user']['createaccount'] = false;
 $wgBlockDisablesLogin = true;
+$wgEnableUploads = true;
+$wgUploadDirectory = dirname( MW_CONFIG_FILE ) . '/uploads';
+$wgUploadPath = "$wgScriptPath/img_auth.php";

@@ -29,7 +29,11 @@ function wfPrototypeRequest( string $url, array $params, string $cookie, bool $p
 	if ( $status !== 200 ) {
 		throw new RuntimeException( "Unexpected API HTTP status: $status" );
 	}
-	return json_decode( $body, true, 512, JSON_THROW_ON_ERROR );
+	try {
+		return json_decode( $body, true, 512, JSON_THROW_ON_ERROR );
+	} catch ( JsonException $error ) {
+		throw new RuntimeException( 'API response was not JSON: ' . substr( $body, 0, 300 ), 0, $error );
+	}
 }
 
 function wfPrototypeRequire( bool $condition, string $message ): void {
@@ -52,6 +56,30 @@ function wfPrototypeGetPage( string $url ): string {
 	return $body;
 }
 
+function wfPrototypeGetAuthorizedPage( string $url, string $cookie ): array {
+	$headers = [];
+	$curl = curl_init( $url );
+	curl_setopt_array( $curl, [
+		CURLOPT_RETURNTRANSFER => true,
+		CURLOPT_COOKIEFILE => $cookie,
+		CURLOPT_COOKIEJAR => $cookie,
+		CURLOPT_TIMEOUT => 15,
+		CURLOPT_HEADERFUNCTION => static function ( $curl, string $header ) use ( &$headers ): int {
+			$parts = explode( ':', $header, 2 );
+			if ( count( $parts ) === 2 ) {
+				$headers[strtolower( trim( $parts[0] ) )] = trim( $parts[1] );
+			}
+			return strlen( $header );
+		},
+	] );
+	$body = curl_exec( $curl );
+	if ( $body === false ) {
+		throw new RuntimeException( 'Media request failed: ' . curl_error( $curl ) );
+	}
+	$status = curl_getinfo( $curl, CURLINFO_RESPONSE_CODE );
+	return [ $status, $headers, $body ];
+}
+
 function wfPrototypeLogin( string $api, string $cookie, string $password ): void {
 	$tokens = wfPrototypeRequest( $api, [ 'action' => 'query', 'meta' => 'tokens', 'type' => 'login' ], $cookie );
 	$token = $tokens['query']['tokens']['logintoken'] ?? null;
@@ -65,7 +93,7 @@ function wfPrototypeLogin( string $api, string $cookie, string $password ): void
 	wfPrototypeRequire( ( $result['login']['result'] ?? null ) === 'Success', 'Administrator login failed.' );
 }
 
-function wfPrototypeEditPage( string $api, string $cookie, string $title, string $content ): void {
+function wfPrototypeEditPage( string $api, string $cookie, string $title, string $content ): int {
 	$tokens = wfPrototypeRequest( $api, [ 'action' => 'query', 'meta' => 'tokens' ], $cookie );
 	$token = $tokens['query']['tokens']['csrftoken'] ?? null;
 	wfPrototypeRequire( is_string( $token ), 'Edit token unavailable.' );
@@ -76,6 +104,7 @@ function wfPrototypeEditPage( string $api, string $cookie, string $title, string
 		'token' => $token,
 	], $cookie, true );
 	wfPrototypeRequire( ( $result['edit']['result'] ?? null ) === 'Success', "Could not create $title." );
+	return (int)$result['edit']['newrevid'];
 }
 
 function wfPrototypeImport( string $api, string $cookie, string $xml ): void {
@@ -110,6 +139,35 @@ function wfPrototypeImport( string $api, string $cookie, string $xml ): void {
 	wfPrototypeRequire( isset( $result['import'][0] ), 'Metadata import failed: ' . json_encode( $result ) );
 }
 
+function wfPrototypeUpload( string $api, string $cookie, string $path, string $filename ): array {
+	$tokens = wfPrototypeRequest( $api, [ 'action' => 'query', 'meta' => 'tokens' ], $cookie );
+	$token = $tokens['query']['tokens']['csrftoken'] ?? null;
+	wfPrototypeRequire( is_string( $token ), 'Upload token unavailable.' );
+	$curl = curl_init( $api );
+	curl_setopt_array( $curl, [
+		CURLOPT_RETURNTRANSFER => true,
+		CURLOPT_COOKIEFILE => $cookie,
+		CURLOPT_COOKIEJAR => $cookie,
+		CURLOPT_TIMEOUT => 15,
+		CURLOPT_POST => true,
+		CURLOPT_POSTFIELDS => [
+			'action' => 'upload',
+			'format' => 'json',
+			'filename' => $filename,
+			'token' => $token,
+			'file' => new CURLFile( $path, 'image/png', $filename ),
+		],
+	] );
+	$body = curl_exec( $curl );
+	if ( $body === false ) {
+		throw new RuntimeException( 'Upload request failed: ' . curl_error( $curl ) );
+	}
+	$result = json_decode( $body, true, 512, JSON_THROW_ON_ERROR );
+	wfPrototypeRequire( ( $result['upload']['result'] ?? null ) === 'Success',
+		'Private file upload failed: ' . json_encode( $result ) );
+	return $result['upload']['imageinfo'] ?? [];
+}
+
 function wfPrototypeRevisionContent( array $response ): string {
 	$pages = $response['query']['pages'] ?? [];
 	$page = reset( $pages );
@@ -134,29 +192,83 @@ $anonymousCookie = '/tmp/neowiki-media-prototype-anonymous-cookie';
 $reference = 'opaqueReference123';
 $subject = json_encode( [ 'propertyType' => 'media', 'value' => [ [ 'referenceId' => $reference ] ] ],
 	JSON_THROW_ON_ERROR );
+$initialSubject = json_encode( [ 'propertyType' => 'media', 'value' => [] ], JSON_THROW_ON_ERROR );
+wfPrototypeLogin( $subjectApi, $subjectCookie, $password );
+wfPrototypeLogin( $metadataApi, $metadataCookie, $password );
+$fileBytes = file_get_contents( '/var/www/html/w/tests/phpunit/data/media/rgb-png.png' );
+wfPrototypeRequire( is_string( $fileBytes ), 'Private image fixture unavailable.' );
+$upload = wfPrototypeUpload( $metadataApi, $metadataCookie,
+	'/var/www/html/w/tests/phpunit/data/media/rgb-png.png', 'Private-photo.png' );
+wfPrototypeRequire( is_string( $upload['timestamp'] ?? null ), 'Uploaded file version unavailable.' );
 $mapping = [ 'fileTitle' => 'File:Private-photo.png', 'originalSubject' => 's123',
-	'mediaId' => 'm456', 'version' => '20261229000000',
-	'fingerprint' => 'sha256:' . hash( 'sha256', 'prototype file bytes' ) ];
+	'mediaId' => 'm456', 'version' => $upload['timestamp'],
+	'fingerprint' => 'sha256:' . hash( 'sha256', $fileBytes ) ];
 $initialMetadata = json_encode( $mapping + [ 'note' => 'Initial metadata' ], JSON_THROW_ON_ERROR );
 $metadata = json_encode( $mapping, JSON_THROW_ON_ERROR );
 $metadataTitle = "PrototypeMetadata-$reference";
 
-wfPrototypeLogin( $subjectApi, $subjectCookie, $password );
-wfPrototypeLogin( $metadataApi, $metadataCookie, $password );
+$historicalSubjectRevision = wfPrototypeEditPage(
+	$subjectApi, $subjectCookie, 'Prototype subject', $initialSubject
+);
 wfPrototypeEditPage( $subjectApi, $subjectCookie, 'Prototype subject', $subject );
+wfPrototypeEditPage( $subjectApi, $subjectCookie, 'Prototype restricted subject', $subject );
+wfPrototypeEditPage( $subjectApi, $subjectCookie, 'File:Private-photo.png', 'Private media file page' );
 wfPrototypeEditPage( $metadataApi, $metadataCookie, $metadataTitle, $initialMetadata );
 wfPrototypeEditPage( $metadataApi, $metadataCookie, $metadataTitle, $metadata );
 
 $revisions = [ 'action' => 'query', 'prop' => 'revisions', 'rvprop' => 'content', 'rvslots' => 'main' ];
-$publicSubject = wfPrototypeRequest( $subjectApi, $revisions + [ 'titles' => 'Prototype subject' ], $anonymousCookie );
-$subjectResponse = json_encode( $publicSubject, JSON_THROW_ON_ERROR );
-wfPrototypeRequire( str_contains( $subjectResponse, $reference ), 'Subject reference is not readable.' );
+$subjectData = wfPrototypeRequest(
+	$subjectApi, $revisions + [ 'titles' => 'Prototype subject' ], $subjectCookie
+);
+$subjectResponse = json_encode( $subjectData, JSON_THROW_ON_ERROR );
+wfPrototypeRequire( str_contains( $subjectResponse, $reference ), 'Authorized Subject read is missing the reference.' );
 wfPrototypeRequire( !str_contains( $subjectResponse, 'Private-photo.png' ), 'Subject response exposes the file title.' );
 $subjectExport = wfPrototypeRequest(
-	$subjectApi, [ 'action' => 'query', 'titles' => 'Prototype subject', 'export' => 1 ], $anonymousCookie
+	$subjectApi, [ 'action' => 'query', 'titles' => 'Prototype subject', 'export' => 1 ], $subjectCookie
 );
 wfPrototypeRequire( !str_contains( json_encode( $subjectExport, JSON_THROW_ON_ERROR ), 'Private-photo.png' ),
 	'Subject-only export unexpectedly contains the separate metadata.' );
+$gatewayUrl = 'http://127.0.0.1:8084/w/media-reference.php?' . http_build_query( [
+	'page' => 'Prototype subject',
+	'reference' => $reference,
+] );
+[ $gatewayStatus, $gatewayHeaders, $gatewayBytes ] =
+	wfPrototypeGetAuthorizedPage( $gatewayUrl, $subjectCookie );
+wfPrototypeRequire( $gatewayStatus === 200 && $gatewayBytes === $fileBytes &&
+	str_starts_with( $gatewayHeaders['content-type'] ?? '', 'image/png' ),
+	'Authorized Subject reader could not retrieve the referenced private media: ' .
+		"HTTP $gatewayStatus." );
+wfPrototypeRequire( ( $gatewayHeaders['cache-control'] ?? '' ) === 'private, no-store' &&
+	( $gatewayHeaders['vary'] ?? '' ) === 'Cookie', 'Gateway media cache headers are unsafe.' );
+[ $publicSubjectStatus, , $publicSubjectBody ] = wfPrototypeGetAuthorizedPage(
+	'http://127.0.0.1:8081/w/api.php?' . http_build_query( $revisions + [ 'titles' => 'Prototype subject' ] ),
+	$anonymousCookie
+);
+wfPrototypeRequire( $publicSubjectStatus === 200 && str_contains( $publicSubjectBody, $reference ),
+	'The public Subject fixture is not readable by anonymous users.' );
+$publicFilePage = wfPrototypeRequest(
+	$subjectApi,
+	$revisions + [ 'titles' => 'File:Private-photo.png' ],
+	$anonymousCookie
+);
+wfPrototypeRequire( isset( $publicFilePage['error'] ), 'Anonymous reader unexpectedly read the File page.' );
+[ $anonymousGatewayStatus, , $anonymousGatewayBody ] =
+	wfPrototypeGetAuthorizedPage( $gatewayUrl, $anonymousCookie );
+wfPrototypeRequire( $anonymousGatewayStatus === 404 && $anonymousGatewayBody === 'Media unavailable',
+	'Gateway revealed media to a user who cannot read the File page.' );
+$restrictedSubjectUrl = 'http://127.0.0.1:8084/w/media-reference.php?' . http_build_query( [
+	'page' => 'Prototype restricted subject',
+	'reference' => $reference,
+] );
+[ $restrictedSubjectStatus, , $restrictedSubjectBody ] =
+	wfPrototypeGetAuthorizedPage( $restrictedSubjectUrl, $anonymousCookie );
+wfPrototypeRequire( $restrictedSubjectStatus === 404 && $restrictedSubjectBody === 'Media unavailable',
+	'Gateway revealed media to a user who cannot read the Subject.' );
+$historicalGatewayUrl = $gatewayUrl . '&revision=' . $historicalSubjectRevision;
+[ $historicalGatewayStatus, , $historicalGatewayBody ] =
+	wfPrototypeGetAuthorizedPage( $historicalGatewayUrl, $subjectCookie );
+wfPrototypeRequire( $historicalGatewayStatus === 404 && $historicalGatewayBody === 'Media unavailable',
+	'Gateway resolved a reference absent from the requested historical Subject revision.' );
 
 $requests = [
 	$revisions + [ 'titles' => $metadataTitle ],
@@ -172,6 +284,31 @@ foreach ( $requests as $params ) {
 	wfPrototypeRequire( !str_contains( $encoded, $reference ) && !str_contains( $encoded, 'Private-photo' ),
 		'Denied metadata response disclosed restricted data.' );
 }
+
+$imageInfo = wfPrototypeRequest( $metadataApi, [
+	'action' => 'query',
+	'prop' => 'imageinfo',
+	'iiprop' => 'url',
+	'titles' => 'File:Private-photo.png',
+], $metadataCookie );
+$imagePages = $imageInfo['query']['pages'] ?? [];
+$imagePage = reset( $imagePages );
+$mediaUrl = $imagePage['imageinfo'][0]['url'] ?? null;
+wfPrototypeRequire( is_string( $mediaUrl ) && str_contains( $mediaUrl, '/w/img_auth.php/' ),
+	'Private media URL does not use MediaWiki image authorization.' );
+[ $anonMediaStatus, , $anonMediaBody ] = wfPrototypeGetAuthorizedPage( $mediaUrl, $anonymousCookie );
+wfPrototypeRequire( $anonMediaStatus === 403 && !str_contains( $anonMediaBody, 'PNG' ),
+	'Anonymous user read private media bytes.' );
+[ $adminMediaStatus, $mediaHeaders, $adminMediaBytes ] =
+	wfPrototypeGetAuthorizedPage( $mediaUrl, $metadataCookie );
+wfPrototypeRequire( $adminMediaStatus === 200 && str_starts_with( $mediaHeaders['content-type'] ?? '', 'image/png' ),
+	'Authorized user could not read private media: ' . $adminMediaStatus . ' ' . json_encode( $mediaHeaders ) );
+wfPrototypeRequire(
+	$adminMediaBytes === file_get_contents( '/var/www/html/w/tests/phpunit/data/media/rgb-png.png' ),
+	'Authorized media response did not contain the uploaded bytes.'
+);
+wfPrototypeRequire( ( $mediaHeaders['cache-control'] ?? '' ) === 'private' &&
+	( $mediaHeaders['vary'] ?? '' ) === 'Cookie', 'Private media response cache headers are unsafe.' );
 
 $metadataWeb = 'http://127.0.0.1:8082/w/index.php?';
 $pages = [
@@ -208,17 +345,27 @@ wfPrototypeRequire( str_contains( json_encode( $export['query']['export'] ?? nul
 $xml = $export['query']['export']['*'] ?? null;
 wfPrototypeRequire( is_string( $xml ), 'Export did not contain XML.' );
 wfPrototypeRequire( !str_contains( $xml, 'Initial metadata' ), 'Expected a current-only metadata export.' );
+$historyExportUrl = 'http://127.0.0.1:8082/w/index.php?' . http_build_query( [
+	'title' => "Special:Export/$metadataTitle",
+	'history' => 1,
+	'wpDownload' => 1,
+] );
+[ $historyExportStatus, , $historyXml ] = wfPrototypeGetAuthorizedPage( $historyExportUrl, $metadataCookie );
+wfPrototypeRequire( $historyExportStatus === 200 && str_contains( $historyXml, 'Initial metadata' ) &&
+	str_contains( $historyXml, 'Private-photo.png' ), 'Full-history metadata export failed.' );
 wfPrototypeLogin( $restoreApi, $restoreCookie, $password );
 $beforeImport = wfPrototypeRequest( $restoreApi, $historyRequest, $restoreCookie );
 $pages = $beforeImport['query']['pages'] ?? [];
 $page = reset( $pages );
 wfPrototypeRequire( isset( $page['missing'] ), 'Metadata destination was not empty before import.' );
-wfPrototypeImport( $restoreApi, $restoreCookie, $xml );
+wfPrototypeImport( $restoreApi, $restoreCookie, $historyXml );
 $restored = wfPrototypeRequest( $restoreApi, $revisions + [ 'titles' => $metadataTitle ], $restoreCookie );
 wfPrototypeRequire( wfPrototypeRevisionContent( $restored ) === $metadata, 'Imported metadata changed.' );
 $restoredHistory = wfPrototypeRequest( $restoreApi, $historyRequest, $restoreCookie );
-wfPrototypeRequire( !str_contains( json_encode( $restoredHistory, JSON_THROW_ON_ERROR ), 'Initial metadata' ),
-	'The current-only export unexpectedly restored the earlier metadata revision.' );
+wfPrototypeRequire( wfPrototypeRevisionCount( $restoredHistory ) >= 2 &&
+	str_contains( json_encode( $restoredHistory, JSON_THROW_ON_ERROR ), 'Initial metadata' ) &&
+	wfPrototypeRevisionContent( $restoredHistory ) === $metadata,
+	'Full-history import did not preserve the metadata revisions.' );
 foreach ( $requests as $params ) {
 	$deniedRestore = wfPrototypeRequest( $restoreApi, $params, $anonymousCookie );
 	wfPrototypeRequire( ( $deniedRestore['error']['code'] ?? null ) === 'readapidenied',

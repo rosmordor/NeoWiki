@@ -34,7 +34,8 @@ docker run --rm --network none \
 		done
 		printf "\nrequire \"/prototype/PrivateMetadataSettings.php\";\n" >> "$metadata/LocalSettings.php"
 		printf "\nrequire \"/prototype/PrivateMetadataSettings.php\";\n" >> "$restore/LocalSettings.php"
-		MW_CONFIG_FILE="$subject/LocalSettings.php" \
+		printf "\nrequire \"/prototype/SubjectAccessSettings.php\";\n" >> "$subject/LocalSettings.php"
+		MW_CONFIG_FILE="$subject/LocalSettings.php" NEOWIKI_MEDIA_GATEWAY=1 \
 			php -S 127.0.0.1:8081 -t /var/www/html >"$subject/server.log" 2>&1 &
 		subject_pid=$!
 		MW_CONFIG_FILE="$metadata/LocalSettings.php" NEOWIKI_PRIVATE_METADATA=1 \
@@ -43,12 +44,19 @@ docker run --rm --network none \
 		MW_CONFIG_FILE="$restore/LocalSettings.php" NEOWIKI_PRIVATE_METADATA=1 \
 			php -S 127.0.0.1:8083 -t /var/www/html >"$restore/server.log" 2>&1 &
 		restore_pid=$!
+		MW_CONFIG_FILE="$subject/LocalSettings.php" NEOWIKI_MEDIA_GATEWAY=1 \
+			NEOWIKI_SUBJECT_API_URL=http://127.0.0.1:8081/w/api.php \
+			NEOWIKI_METADATA_API_URL=http://127.0.0.1:8082/w/api.php \
+			NEOWIKI_METADATA_SERVICE_PASSWORD="$NEOWIKI_PROTOTYPE_PASSWORD" \
+			php -S 127.0.0.1:8084 -t /var/www/html /prototype/subject-router.php \
+			>"$subject/gateway.log" 2>&1 &
+		gateway_pid=$!
 		cleanup() {
-			kill "$subject_pid" "$metadata_pid" "$restore_pid" 2>/dev/null || true
-			wait "$subject_pid" "$metadata_pid" "$restore_pid" 2>/dev/null || true
+			kill "$subject_pid" "$metadata_pid" "$restore_pid" "$gateway_pid" 2>/dev/null || true
+			wait "$subject_pid" "$metadata_pid" "$restore_pid" "$gateway_pid" 2>/dev/null || true
 		}
 		trap cleanup EXIT
-		for port in 8081 8082 8083; do
+		for port in 8081 8082 8083 8084; do
 			attempt=0
 			until curl -fs -o /dev/null "http://127.0.0.1:$port/w/api.php?action=query&meta=siteinfo&format=json"; do
 				attempt=$((attempt + 1))
@@ -59,5 +67,8 @@ docker run --rm --network none \
 				sleep 1
 			done
 		done
-		php -d zend.exception_ignore_args=1 /prototype/PrivateMetadataHttpTest.php
+		if ! php -d zend.exception_ignore_args=1 /prototype/PrivateMetadataHttpTest.php; then
+			cat "$subject/gateway.log" "$subject/server.log" "$metadata/server.log" >&2
+			exit 1
+		fi
 	'

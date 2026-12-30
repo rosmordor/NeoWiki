@@ -78,7 +78,9 @@ conflicting title, reference ID or version, do not overwrite or silently substit
 and leave the reference unresolved until an administrator resolves it. Missing metadata or file versions are likewise
 unavailable. The export/import mechanism and these guarantees still need implementation and testing.
 The [separate-wiki experiment](../../prototypes/media-storage/README.md#run-the-separate-metadata-wiki-experiment)
-also found that its Action API export transfers only the current metadata revision, so it is not a full-history backup.
+found that Action API export transfers only the current metadata revision; `Special:Export` with history enabled
+transfers the tested metadata revisions. Full transfer of Subject revisions, file pages and bytes, and conflict
+handling remain untested.
 
 ### User interface
 
@@ -113,7 +115,12 @@ does not provide Subject-prefixed keys. The local and MinIO prototypes exercised
 versions, deletion and restoration, but not transcodes, security or Amazon S3. Their title-based mapping must be
 redesigned for the protected metadata model and tested again before production integration. Their media URLs expose
 the Subject-based storage path, so private delivery must not expose those URLs to readers who cannot read the original
-Subject.
+Subject. A separate-wiki prototype confirmed that MediaWiki's `img_auth.php` can serve a file from a non-public
+directory to a reader allowed by that wiki's whole-wiki `read` right. It does not check the caller's permission on a
+Subject in the separate public wiki. A gateway prototype now forwards the caller's session to check that the requested
+Subject revision and the matching `File:` page are readable and that the revision contains the opaque reference, then
+fetches the pinned version from the private wiki and verifies its fingerprint before streaming. Per-version
+revision-deletion restrictions and the service identity/transport design remain unvalidated.
 
 ### File titles and renaming
 
@@ -160,10 +167,12 @@ transfer, video processing and retained versions.
    migration, association identification and administrator recovery procedure, historical revision behavior,
    shared-file ownership and cleanup after partial uploads. Obtain human confirmation for any change to stored data
    formats or departure from an ADR.
-3. **Implement storage and security.** First redesign and retest the title-based prototype using protected metadata;
-   verify MediaWiki's read, enumeration and transfer protections and the backup/import requirements. Then add
-   configuration and the proven adapter or repository integration. Enforce authorization and validate uploads and
-   paths. Document deployment, backup and recovery.
+3. **Implement storage and security.** The gateway prototype checks live Subject-revision and `File:` page reads,
+   verifies the selected version fingerprint and fails closed for missing references. Redesign and retest the
+   title-based storage mapping using protected metadata; verify per-version revision-deletion behavior, service
+   identity, transport, storage mapping and backup/import requirements. Then add configuration and the proven adapter
+   or repository integration. Enforce authorization and validate uploads and paths. Document deployment, backup and
+   recovery.
 4. **Add the data model.** Add the multi-valued property and a safe update procedure for existing Person Schemas.
    Keep the implementation reusable for other Schemas.
 5. **Build the gallery.** Implement the preview grid, upload flow, accessible viewer, navigation, downloads and error

@@ -73,16 +73,26 @@ This creates three disposable SQLite wikis in a network-isolated container, with
 loopback HTTP servers. A public page holds an opaque reference; a second wiki holds sample metadata and
 denies anonymous and ordinary users wiki-wide read access. Using real HTTP sessions, the experiment checks
 anonymous Action API reads, exports, listing and search, plus raw and Special-page access, and confirms an
-administrator can export and import the current metadata revision into the third private wiki. A second
-source revision shows that this Action API export omits earlier revisions. A Subject-only export omits the
-metadata. The experiment tests representative surfaces, not every extension or MediaWiki interface. The
-servers run in the same container; process or network isolation between them is not tested.
+administrator can export and import the full metadata history into the third private wiki with
+`Special:Export?history=1`. The Action API export omits earlier revisions; a Subject-only export omits the
+metadata. The experiment also uploads a file to a non-web-accessible directory and checks that MediaWiki's
+`img_auth.php` URL denies anonymous access, while the metadata-wiki administrator receives the exact file
+bytes and private, cookie-varying cache headers. A gateway prototype forwards the caller's Subject-wiki
+session to MediaWiki to read-check the requested Subject revision and confirm that it contains the opaque
+reference. It then uses a generated, test-only service password to retrieve the matching metadata and
+version from the private wiki, checks the SHA-256 fingerprint, and streams the bytes. The test allows the
+administrator and denies an anonymous reader, rejects a reference absent from the requested historical
+revision, verifies the caller can read the matching `File:` page in the Subject wiki, and checks that responses
+do not enter shared caches.
 
-**These are experiments, not a privacy solution.** They do not implement a NeoWiki media Value, verify a
-caller's Subject or file permissions, resolve a reference for an end user, serve private media, transfer
-Subject revisions and file bytes or secure service credentials. Full-history transfer and conflict handling
-are not tested. The separate wiki is a prototype, not an accepted production dependency. Page-level permission
-hooks alone do not meet the protection requirements.
+**These are experiments, not a privacy solution.** They do not implement a NeoWiki media Value or resolve
+the reference against real Subject JSON. MediaWiki's image authorization on the private wiki enforces its
+whole-wiki read right. The gateway checks source Subject and File-page reads, but not per-version
+revision-deletion restrictions. It does not cover user identity synchronization, least-privilege service
+credentials, transport security between deployed wikis, file-byte backup/transfer, conflict handling or
+production deployment. The separate wiki and gateway are
+prototypes, not accepted production dependencies. Page-level permission hooks alone do not meet the
+protection requirements.
 
 ## Run the S3-compatible experiment
 

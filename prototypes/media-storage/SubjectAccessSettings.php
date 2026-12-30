@@ -1,0 +1,25 @@
+<?php
+
+if (
+	getenv( 'NEOWIKI_MEDIA_GATEWAY' ) !== '1' ||
+	!defined( 'MW_CONFIG_FILE' ) ||
+	!str_starts_with( realpath( MW_CONFIG_FILE ) ?: '', '/tmp/neowiki-media-prototype-' ) ||
+	$wgDBtype !== 'sqlite'
+) {
+	throw new RuntimeException( 'Subject access settings are for the isolated SQLite prototype only.' );
+}
+
+$wgHooks['getUserPermissionsErrors'][] = static function ( $title, $user, $action, &$result ) {
+	if (
+		in_array( $title->getPrefixedText(), [
+			'Prototype restricted subject',
+			'File:Private-photo.png',
+		], true ) &&
+		$action === 'read' &&
+		!$user->isAllowed( 'editinterface' )
+	) {
+		$result = false;
+		return false;
+	}
+	return true;
+};
