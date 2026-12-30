@@ -70,6 +70,13 @@
         "severity": "error"
       }
     },
+    "RegistryLinks": {
+      "type": "url",
+      "multiple": true,
+      "uniqueItems": {
+        "severity": "error"
+      }
+    },
     "Details": {
       "type": "text"
     },
