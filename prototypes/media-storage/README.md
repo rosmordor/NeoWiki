@@ -9,9 +9,9 @@ The experiment encodes a Subject ID and media ID in a globally unique MediaWiki 
 short example IDs are for the experiment only. MediaWiki retains its normal layout for unrelated files.
 Archived versions, thumbnails and deleted files use separate MediaWiki storage zones.
 
-A separate index prototype maps opaque `Nwmf-<id>.<ext>` File titles to the same Subject path shape using validated
-managed-file records. Its tests seed the records directly; rebuilding the index from the protected metadata wiki is
-not implemented.
+A separate index prototype maps opaque `Nwmf-<id>.<ext>` File titles to the same Subject path shape. Its maintenance
+command reads all protected managed-file records, validates them, and atomically rebuilds the local index. This
+service identity and transport are for the isolated experiment, not production.
 
 The integration test exercises `LocalFile` upload, re-upload, thumbnail creation and purge, delete and
 restore, and files belonging to different Subjects or media IDs. A separate browser test uses real
@@ -88,7 +88,9 @@ fingerprint. The endpoint checks the caller's `Authority` for the `File:` page a
 anonymous access and references absent from historical revisions, denies a logged-in user without `File:` page read
 permission, and checks private cache headers. Because public-wiki `img_auth.php` does not enforce
 per-File-page reads, the test router blocks native `img_auth.php` URLs; this is not a production routing solution.
-It also revision-deletes a pinned archived version and confirms the gateway returns a generic unavailable response.
+After the HTTP fixture creates a managed-file record, the test runs the Subject-wiki maintenance command to rebuild and
+read back the local index. It also revision-deletes a pinned archived version and confirms the gateway returns a
+generic unavailable response.
 
 **These are experiments, not a privacy solution.** They do not implement a NeoWiki media Value or resolve
 the reference against real Subject JSON. Blocking native upload URLs is specific to the prototype router; production

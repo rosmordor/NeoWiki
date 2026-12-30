@@ -9,6 +9,7 @@ use Wikimedia\FileBackend\FileBackend;
 use Wikimedia\Mime\MimeAnalyzer;
 
 require_once __DIR__ . '/PrototypeMediaRepo.php';
+require_once __DIR__ . '/PrototypeManagedFileRecords.php';
 
 /**
  * @group Database
@@ -107,6 +108,53 @@ class PrototypeMediaRepoTest extends ApiTestCase {
 			'mediaId' => 'm456',
 			'fileName' => '../photo.png',
 		] ] );
+	}
+
+	public function testManagedFileRecordsLoadAcrossMetadataApiContinuations(): void {
+		$firstId = str_repeat( 'e', 32 );
+		$secondId = str_repeat( 'f', 32 );
+		$firstTitle = "PrototypeManagedFile-$firstId";
+		$secondTitle = "PrototypeManagedFile-$secondId";
+		$record = static function ( string $id ): string {
+			return json_encode( [
+				'managedFileId' => $id,
+				'fileTitle' => "File:Nwmf-$id.png",
+				'schema' => 'persons',
+				'originalSubject' => 's12345678901234',
+				'mediaId' => 'm456',
+				'fileName' => 'photo.png',
+			], JSON_THROW_ON_ERROR );
+		};
+		$requests = [];
+		$records = PrototypeManagedFileRecords::fromApi(
+			static function ( array $params ) use (
+				&$requests, $firstTitle, $secondTitle, $firstId, $secondId, $record
+			): array {
+				$requests[] = $params;
+				if ( isset( $params['list'] ) ) {
+					if ( isset( $params['apcontinue'] ) ) {
+						return [ 'query' => [ 'allpages' => [ [ 'title' => $secondTitle ] ] ] ];
+					}
+					return [
+						'query' => [ 'allpages' => [ [ 'title' => $firstTitle ] ] ],
+						'continue' => [ 'continue' => '-||', 'apcontinue' => $secondTitle ],
+					];
+				}
+				return [ 'query' => [ 'pages' => [
+					[
+						'title' => $firstTitle,
+						'revisions' => [ [ 'slots' => [ 'main' => [ '*' => $record( $firstId ) ] ] ] ],
+					],
+					[
+						'title' => $secondTitle,
+						'revisions' => [ [ 'slots' => [ 'main' => [ '*' => $record( $secondId ) ] ] ] ],
+					],
+				] ] ];
+			}
+		);
+
+		$this->assertSame( [ $firstId, $secondId ], array_column( $records, 'managedFileId' ) );
+		$this->assertSame( $secondTitle, $requests[1]['apcontinue'] );
 	}
 
 	public function testOriginalUrlMatchesStoredPath(): void {

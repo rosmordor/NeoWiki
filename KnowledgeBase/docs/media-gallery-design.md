@@ -116,8 +116,9 @@ the repository. MediaWiki's own files that are not associated with a Subject sti
 MediaWiki's standard upload handling does not preserve slashes as file-title hierarchy, and its normal repository layout
 does not provide Subject-prefixed keys. The local and MinIO prototypes exercised originals, thumbnails, archived
 versions, deletion and restoration, but not transcodes, security or Amazon S3. The storage prototype now maps opaque
-File titles through a derived index to Subject paths and validates protected managed-file records; its index tests seed
-records directly and do not yet rebuild from the authoritative metadata pages. The separate-wiki HTTP
+File titles through a derived index to Subject paths. A maintenance command reads and validates the protected
+managed-file records before atomically rebuilding and checking the local index. This remains an isolated prototype;
+production service identity and transport are unvalidated. The separate-wiki HTTP
 experiment found that public-wiki `img_auth.php` can serve a file without checking the caller's permission on its
 `File:` page. The current prototype keeps bytes on the Subject wiki, streams them through a custom endpoint that checks
 the caller's `Authority` on the `File:` page and selected version, and blocks native `img_auth.php` URLs in its test
@@ -174,12 +175,11 @@ transfer, video processing and retained versions.
    formats or departure from an ADR.
 3. **Implement storage and security.** The isolated gateway prototype reads the protected reference and managed-file
    records, checks live Subject-revision and `File:` page reads, verifies the selected version fingerprint, fails
-   closed for missing mappings, and denies a test pinned version after MediaWiki revision-deletes its content. The
-   local storage prototype maps opaque File titles through a derived index, but does not yet rebuild it from the
-   authoritative protected records. Validate the production authorization contract, service identity, transport,
-   storage mapping and backup/import requirements, including alternate archived-file access. Then add configuration
-   and the proven adapter or repository integration. Enforce authorization and validate uploads and paths. Document
-   deployment, backup and recovery.
+   closed for missing mappings, and denies a test pinned version after MediaWiki revision-deletes its content. A
+   maintenance command rebuilds the local opaque-title index from the authoritative protected managed-file records.
+   Validate the production authorization contract, service identity, transport, storage mapping and backup/import
+   requirements, including alternate archived-file access. Then add configuration and the proven adapter or repository
+   integration. Enforce authorization and validate uploads and paths. Document deployment, backup and recovery.
 4. **Add the data model.** Add the multi-valued property and a safe update procedure for existing Person Schemas.
    Keep the implementation reusable for other Schemas.
 5. **Build the gallery.** Implement the preview grid, upload flow, accessible viewer, navigation, downloads and error

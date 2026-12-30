@@ -83,4 +83,13 @@ docker run --rm --network none \
 			cat "$subject/server.log" >&2
 			exit 1
 		fi
+		if ! MW_INSTALL_PATH=/var/www/html/w MW_CONFIG_FILE="$subject/LocalSettings.php" \
+			NEOWIKI_MEDIA_GATEWAY=1 NEOWIKI_SUBJECT_WIKI=1 \
+			NEOWIKI_METADATA_API_URL=http://127.0.0.1:8082/w/api.php \
+			NEOWIKI_METADATA_SERVICE_USERNAME=PrototypeAdmin \
+			NEOWIKI_METADATA_SERVICE_PASSWORD="$NEOWIKI_PROTOTYPE_PASSWORD" \
+			php maintenance/run.php /prototype/RebuildPrototypeManagedFileIndex.php; then
+			cat "$subject/server.log" "$metadata/server.log" >&2
+			exit 1
+		fi
 	'
